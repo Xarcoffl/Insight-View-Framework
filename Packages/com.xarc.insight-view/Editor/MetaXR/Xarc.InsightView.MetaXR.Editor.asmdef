@@ -1,0 +1,34 @@
+{
+  "name": "Xarc.InsightView.MetaXR.Editor",
+  "rootNamespace": "Xarc.InsightView.MetaXR.Editor",
+  "references": [
+    "Xarc.InsightView.Runtime",
+    "Xarc.InsightView.MetaXR",
+    "Xarc.InsightView.Editor",
+    "Oculus.VR",
+    "Oculus.VR.Editor",
+    "Oculus.Interaction",
+    "Oculus.Interaction.Editor",
+    "Oculus.Interaction.OVR",
+    "Oculus.Interaction.OVR.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "INSIGHT_VIEW_META_XR"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.meta.xr.sdk.interaction.ovr",
+      "expression": "",
+      "define": "INSIGHT_VIEW_META_XR"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Xarc.InsightView.MetaXR",
+  "rootNamespace": "Xarc.InsightView.MetaXR",
+  "references": [
+    "Xarc.InsightView.Runtime",
+    "Oculus.VR",
+    "Oculus.Interaction",
+    "Oculus.Interaction.OVR"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "INSIGHT_VIEW_META_XR"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.meta.xr.sdk.interaction.ovr",
+      "expression": "",
+      "define": "INSIGHT_VIEW_META_XR"
+    }
+  ],
+  "noEngineReferences": false
+}

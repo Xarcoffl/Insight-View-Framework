@@ -1,0 +1,118 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+  <ui:Style src="InsightViewSetupWindow.uss" />
+  <ui:VisualElement name="wizard-root" class="wizard-root">
+    <!-- Header & Stepper -->
+    <ui:VisualElement class="wizard-header">
+      <ui:VisualElement class="header-title-row">
+        <ui:Label text="XARC INSIGHT VIEW" class="brand-tag" />
+        <ui:Label text="Exploded View Setup Wizard" class="header-title" />
+      </ui:VisualElement>
+      <ui:VisualElement name="stepper" class="stepper">
+        <ui:VisualElement name="step-pill-0" class="step-pill step-pill--active">
+          <ui:Label text="1. Project Setup" class="step-pill-label" />
+        </ui:VisualElement>
+        <ui:VisualElement name="step-pill-1" class="step-pill">
+          <ui:Label text="2. Model Manager" class="step-pill-label" />
+        </ui:VisualElement>
+        <ui:VisualElement name="step-pill-2" class="step-pill">
+          <ui:Label text="3. Customize Model" class="step-pill-label" />
+        </ui:VisualElement>
+        <ui:VisualElement name="step-pill-3" class="step-pill">
+          <ui:Label text="4. Experience &amp; Create" class="step-pill-label" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+
+    <!-- Page Body -->
+    <ui:ScrollView name="page-scroll" class="page-scroll">
+      <!-- Page 1: Basic Settings -->
+      <ui:VisualElement name="page-0" class="wizard-page">
+        <ui:Label text="Basic Project Settings" class="section-title" />
+        <ui:Label text="Configure the target scene name, VR/MR display mode, and XR framework adapter." class="section-subtitle" />
+        <ui:VisualElement class="card">
+          <ui:TextField name="scene-name-field" label="Scene Name" class="wizard-field" />
+          <uie:EnumField name="experience-mode-field" label="Experience Mode" class="wizard-field" />
+          <ui:Label name="mode-hint-label" text="Both enables a floating/wrist UI button so users can toggle between VR and MR Passthrough at runtime." class="hint-text" />
+          <ui:VisualElement name="vr-framework-slot" class="wizard-field-row" />
+          <ui:Toggle name="add-build-settings-toggle" label="Add to Build Settings" class="wizard-field" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="backend-warning-box" class="warning-box hidden">
+          <ui:Label name="backend-warning-label" text="No XR framework backend detected. Install Meta XR All-in-One SDK (com.meta.xr.sdk.all) via Package Manager before creating a scene." class="warning-text" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="tmp-warning-box" class="warning-box hidden">
+          <ui:Label text="TextMeshPro Essential Resources are not imported yet. World-space Display Names require TMP resources to render." class="warning-text" />
+          <ui:Button name="import-tmp-btn" text="Import TMP Essential Resources" class="secondary-btn" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+
+      <!-- Page 2: Model Manager -->
+      <ui:VisualElement name="page-1" class="wizard-page hidden">
+        <ui:Label text="Model Manager" class="section-title" />
+        <ui:Label text="Attach a single 3D assembly prefab or FBX model, then initialize the engine to scan its hierarchy." class="section-subtitle" />
+        <ui:VisualElement class="card">
+          <uie:ObjectField name="model-asset-field" label="3D Model (Prefab / FBX)" class="wizard-field" />
+          <ui:VisualElement class="action-row">
+            <ui:Button name="initialize-engine-btn" text="Initialize Engine" class="primary-btn" />
+          </ui:VisualElement>
+          <ui:VisualElement name="scan-summary-box" class="summary-box hidden">
+            <ui:Label name="scan-summary-label" text="" class="summary-text" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+      </ui:VisualElement>
+
+      <!-- Page 3: Customize 3D Model -->
+      <ui:VisualElement name="page-2" class="wizard-page hidden">
+        <ui:VisualElement class="page-title-row">
+          <ui:VisualElement>
+            <ui:Label text="Customize 3D Model Parts" class="section-title" />
+            <ui:Label text="Rename scene objects, set world-space Display Names (blank hides label), and pick explosion directions." class="section-subtitle" />
+          </ui:VisualElement>
+          <ui:VisualElement class="toolbar-actions">
+            <ui:Button name="fill-display-names-btn" text="Fill Display Names" class="secondary-btn" />
+            <ui:Button name="clear-display-names-btn" text="Clear Part Labels" class="secondary-btn" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement class="table-header">
+          <ui:Label text="Hierarchy / Original" class="col-orig" />
+          <ui:Label text="Edit Model Name" class="col-edit" />
+          <ui:Label text="Display Name (World Label)" class="col-display" />
+          <ui:Label text="Direction" class="col-dir" />
+        </ui:VisualElement>
+        <ui:VisualElement name="parts-table-body" class="table-body" />
+      </ui:VisualElement>
+
+      <!-- Page 4: Experience & Gestures -->
+      <ui:VisualElement name="page-3" class="wizard-page hidden">
+        <ui:Label text="Experience &amp; Gesture Configuration" class="section-title" />
+        <ui:Label text="Tune explosion spacing, DOTween easing, duration, and hand microgesture bindings." class="section-subtitle" />
+        <ui:VisualElement class="card">
+          <ui:Label text="Animation &amp; Labels" class="card-heading" />
+          <ui:FloatField name="spacing-field" label="Part Gap Multiplier" class="wizard-field" />
+          <ui:VisualElement name="ease-dropdown-slot" class="wizard-field-row" />
+          <ui:FloatField name="duration-field" label="Animation Duration (s)" class="wizard-field" />
+          <ui:Toggle name="show-labels-toggle" label="Show Part Labels on Start" class="wizard-field" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="card">
+          <ui:Label text="Hand Gesture Bindings" class="card-heading" />
+          <ui:VisualElement name="explode-gesture-slot" class="wizard-field-row" />
+          <ui:VisualElement name="implode-gesture-slot" class="wizard-field-row" />
+          <ui:VisualElement name="restore-gesture-slot" class="wizard-field-row" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:ScrollView>
+
+    <!-- Footer Navigation -->
+    <ui:VisualElement class="wizard-footer">
+      <ui:Label name="status-label" text="Step 1 of 4" class="status-label" />
+      <ui:VisualElement class="footer-buttons">
+        <ui:Button name="back-btn" text="Back" class="secondary-btn" />
+        <ui:Button name="next-btn" text="Next" class="primary-btn" />
+        <ui:Button name="create-scene-btn" text="Create Scene" class="create-btn hidden" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>
