@@ -123,7 +123,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3d28f705476c80d47acb3dfade3d3142, type: 3}
   m_Name: MetaXRFoveationFeature Android
   m_EditorClassIdentifier: Oculus.VR::Meta.XR.MetaXRFoveationFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Meta XR Foveation
   version: 1.0.0
   featureIdInternal: com.meta.openxr.feature.foveation
@@ -146,34 +146,34 @@ MonoBehaviour:
   m_Name: Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: 8476243444393597480}
-  - {fileID: -4679193359665753865}
   - {fileID: 6113024223525601310}
-  - {fileID: 63531303617110255}
-  - {fileID: -4316226830493669691}
-  - {fileID: -2504113075669274261}
-  - {fileID: 7697201529471485881}
-  - {fileID: -4166936094539908911}
-  - {fileID: 585628920986293090}
-  - {fileID: 6537709415929448452}
-  - {fileID: -1840889793084623666}
-  - {fileID: -5241165486750421335}
-  - {fileID: -2667169214844934970}
-  - {fileID: 3487273069447970518}
-  - {fileID: 8174090354679246921}
-  - {fileID: 6180424663837821602}
-  - {fileID: -5220284766127759553}
-  - {fileID: -5716404762516380125}
-  - {fileID: -4110903376596836015}
-  - {fileID: 7885431018828364803}
-  - {fileID: -2822465472269790662}
+  - {fileID: 3253904054843970848}
   - {fileID: 8921613363656225938}
+  - {fileID: 3067079437652566115}
+  - {fileID: 585628920986293090}
+  - {fileID: 7697201529471485881}
+  - {fileID: -5220284766127759553}
+  - {fileID: 6180424663837821602}
+  - {fileID: -5241165486750421335}
+  - {fileID: 6537709415929448452}
+  - {fileID: 3487273069447970518}
+  - {fileID: -2667169214844934970}
+  - {fileID: 7885431018828364803}
+  - {fileID: -5716404762516380125}
+  - {fileID: -4166936094539908911}
   - {fileID: 4498007148402339415}
   - {fileID: -5869847804406761630}
-  - {fileID: 3253904054843970848}
-  - {fileID: 3067079437652566115}
-  - {fileID: -1297540136369699974}
   - {fileID: -1124017986074935603}
+  - {fileID: -1297540136369699974}
+  - {fileID: -2504113075669274261}
+  - {fileID: -1840889793084623666}
+  - {fileID: -4679193359665753865}
+  - {fileID: -4316226830493669691}
+  - {fileID: 63531303617110255}
+  - {fileID: 8476243444393597480}
+  - {fileID: -4110903376596836015}
+  - {fileID: 8174090354679246921}
+  - {fileID: -2822465472269790662}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -186,7 +186,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 0
   m_useOpenXRPredictedTime: 0
 --- !u!114 &-5869847804406761630
@@ -201,7 +201,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1927c045052a06d49a9b21fdcaa26db6, type: 3}
   m_Name: MetaXRFeature Standalone
   m_EditorClassIdentifier: Oculus.VR::Meta.XR.MetaXRFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Meta XR Feature
   version: 0.0.1
   featureIdInternal: com.meta.openxr.feature.metaxr
@@ -359,7 +359,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 0
   m_useOpenXRPredictedTime: 0
 --- !u!114 &-4846261452983818430
@@ -674,7 +674,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1927c045052a06d49a9b21fdcaa26db6, type: 3}
   m_Name: MetaXRFeature Android
   m_EditorClassIdentifier: Oculus.VR::Meta.XR.MetaXRFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Meta XR Feature
   version: 0.0.1
   featureIdInternal: com.meta.openxr.feature.metaxr
@@ -727,7 +727,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3d28f705476c80d47acb3dfade3d3142, type: 3}
   m_Name: MetaXRFoveationFeature Standalone
   m_EditorClassIdentifier: Oculus.VR::Meta.XR.MetaXRFoveationFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Meta XR Foveation
   version: 1.0.0
   featureIdInternal: com.meta.openxr.feature.foveation
@@ -1138,35 +1138,35 @@ MonoBehaviour:
   m_Name: Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: 7527681093263080122}
-  - {fileID: 3459383475995344439}
-  - {fileID: 9203774666485013897}
-  - {fileID: 6987499853689552691}
-  - {fileID: -622852882641611477}
-  - {fileID: -935870505806039905}
-  - {fileID: 2509074770097431898}
-  - {fileID: -2570199682401664729}
-  - {fileID: -4294687113999882133}
-  - {fileID: -937952611564065961}
-  - {fileID: -4846261452983818430}
   - {fileID: -7704605154992969531}
+  - {fileID: 6801033910226304538}
+  - {fileID: -622852882641611477}
+  - {fileID: -7685897800674833266}
+  - {fileID: -467682167872711970}
+  - {fileID: -5170292017397019971}
+  - {fileID: -4846261452983818430}
+  - {fileID: -4294687113999882133}
+  - {fileID: 3204386411694635496}
+  - {fileID: -4187082218958272457}
   - {fileID: -8988721631500752877}
   - {fileID: -6440409422236720037}
-  - {fileID: -8184959030309309839}
-  - {fileID: -4187082218958272457}
-  - {fileID: 3204386411694635496}
-  - {fileID: 3306155397191861037}
-  - {fileID: 6801033910226304538}
   - {fileID: 1183161849362979116}
-  - {fileID: 3886810007091372175}
-  - {fileID: -467682167872711970}
+  - {fileID: 6987499853689552691}
+  - {fileID: 3306155397191861037}
+  - {fileID: -937952611564065961}
   - {fileID: 2311063774782519164}
   - {fileID: -1220685267135724239}
-  - {fileID: 5612953630469240651}
-  - {fileID: -7685897800674833266}
-  - {fileID: -5170292017397019971}
-  - {fileID: 2962698411878164269}
   - {fileID: -6306389252673627988}
+  - {fileID: 5612953630469240651}
+  - {fileID: 2962698411878164269}
+  - {fileID: -2570199682401664729}
+  - {fileID: 9203774666485013897}
+  - {fileID: 3459383475995344439}
+  - {fileID: 2509074770097431898}
+  - {fileID: -935870505806039905}
+  - {fileID: 7527681093263080122}
+  - {fileID: -8184959030309309839}
+  - {fileID: 3886810007091372175}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -1179,7 +1179,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 0
   m_useOpenXRPredictedTime: 0
 --- !u!114 &3886810007091372175
@@ -1408,7 +1408,7 @@ MonoBehaviour:
   lateLatchingDebug: 0
   optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegions: 0
+  m_hasMigratedMultiviewRenderRegions: 1
   spacewarpMotionVectorTextureFormat: 0
 --- !u!114 &7527681093263080122
 MonoBehaviour:
