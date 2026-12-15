@@ -8,7 +8,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/Insight View Scene.unity
+    guid: 398419d15ca7c4bd9b3f04dade848549
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 6c8a4c6192be4428da41704968992840, type: 2}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: f773d8d8f747645389ed12b4a8f7bbb4, type: 2}
   m_UseUCBPForAssetBundles: 0

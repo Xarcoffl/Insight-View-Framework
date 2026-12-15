@@ -34,6 +34,7 @@ namespace Xarc.InsightView.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             CreateDirectionalLight();
+            CreateWalkableFloorCollider();
 
             GameObject vrEnvironmentRoot = null;
             if (data.experienceMode != ExperienceMode.MR && data.includeStudioVREnvironment)
@@ -168,6 +169,17 @@ namespace Xarc.InsightView.Editor
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1f;
+        }
+
+        /// <summary>
+        /// Ensures the player locomotion rig has a flat walkable floor collider at y = 0 in both MR and VR modes.
+        /// </summary>
+        private static void CreateWalkableFloorCollider()
+        {
+            var floorGo = new GameObject("InsightView_WalkableFloor");
+            floorGo.transform.position = new Vector3(0f, -0.05f, 0.75f);
+            var box = floorGo.AddComponent<BoxCollider>();
+            box.size = new Vector3(24f, 0.1f, 24f);
         }
 
         private static void BuildFloatingMenu(

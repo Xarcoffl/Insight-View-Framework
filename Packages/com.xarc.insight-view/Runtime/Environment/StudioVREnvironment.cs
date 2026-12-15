@@ -45,10 +45,13 @@ namespace Xarc.InsightView
                 "Standard",
                 "Unlit/Color");
 
-            // Matte floor disc
+            // Matte floor disc (replace Cylinder's CapsuleCollider with a flat walkable BoxCollider flush at y = 0)
             var floor = CreatePrimitiveNoCollider("FloorDisc", PrimitiveType.Cylinder, transform);
             floor.transform.localPosition = new Vector3(focusCenter.x, -0.005f, focusCenter.z);
             floor.transform.localScale = new Vector3(floorRadius * 2f, 0.005f, floorRadius * 2f);
+            var floorCollider = floor.AddComponent<BoxCollider>();
+            floorCollider.center = new Vector3(0f, -9f, 0f);
+            floorCollider.size = new Vector3(1f, 20f, 1f);
             ApplyColorMaterial(floor, litShader, floorColor);
 
             // Subtle pedestal pad beneath the assembly
@@ -63,7 +66,7 @@ namespace Xarc.InsightView
             for (var i = 0; i < ringRadii.Length; i++)
                 CreateGridRing($"GridRing_{i}", ringRadii[i], lineShader);
 
-            // Inverted studio horizon dome (negative X scale flips winding inward cleanly with zero colliders)
+            // Inverted studio horizon dome (no collider so XR rays and grabs are never obstructed)
             var dome = CreatePrimitiveNoCollider("StudioDome", PrimitiveType.Sphere, transform);
             dome.transform.localPosition = focusCenter;
             dome.transform.localScale = new Vector3(-domeRadius * 2f, domeRadius * 2f, domeRadius * 2f);
