@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using DG.Tweening;
 using TMPro;
@@ -18,8 +19,8 @@ namespace Xarc.InsightView.Editor
         private const string UxmlPath = "Packages/com.xarc.insight-view/Editor/SetupWizard/InsightViewSetupWindow.uxml";
         private const string UssPath = "Packages/com.xarc.insight-view/Editor/SetupWizard/InsightViewSetupWindow.uss";
 
-        private InsightViewWizardData data = new();
-        private int currentPage;
+        [SerializeField] private InsightViewWizardData data = new();
+        [SerializeField] private int currentPage;
 
         private VisualElement[] pages;
         private VisualElement[] stepPills;
@@ -27,22 +28,39 @@ namespace Xarc.InsightView.Editor
         private VisualElement scanSummaryBox;
         private VisualElement backendWarningBox;
         private VisualElement tmpWarningBox;
+        private VisualElement readinessCard;
+        private VisualElement readinessList;
         private VisualElement explodeGestureSlot;
         private VisualElement implodeGestureSlot;
         private VisualElement restoreGestureSlot;
+        private VisualElement gestureConflictBox;
+        private VisualElement gestureAdvisoryBox;
+        private VisualElement presetNoticeBox;
+        private VisualElement easeSlot;
+        private TextField sceneNameField;
+        private EnumField experienceModeField;
+        private Toggle studioVrToggle;
+        private FloatField spacingField;
+        private FloatField durationField;
+        private Toggle showLabelsToggle;
+        private Toggle attachPartScriptsToggle;
         private Label scanSummaryLabel;
         private Label modeHintLabel;
         private Label statusLabel;
+        private Label gestureConflictLabel;
+        private Label gestureAdvisoryLabel;
+        private Label presetNoticeLabel;
         private Button backButton;
         private Button nextButton;
         private Button createSceneButton;
         private Button initializeEngineButton;
+        private PopupField<Ease> easePopup;
 
         public static void ShowWindow()
         {
             var window = GetWindow<InsightViewSetupWindow>();
             window.titleContent = new GUIContent("Insight View Setup");
-            window.minSize = new Vector2(820f, 560f);
+            window.minSize = new Vector2(860f, 620f);
             window.Show();
         }
 
@@ -71,6 +89,9 @@ namespace Xarc.InsightView.Editor
             SetupPage4(root);
             SetupFooter(root);
 
+            if (data.scannedParts != null && data.scannedParts.Count > 0)
+                RebuildPartsTable();
+
             RefreshStepUI();
         }
 
@@ -96,12 +117,23 @@ namespace Xarc.InsightView.Editor
             scanSummaryBox = root.Q<VisualElement>("scan-summary-box");
             backendWarningBox = root.Q<VisualElement>("backend-warning-box");
             tmpWarningBox = root.Q<VisualElement>("tmp-warning-box");
+            readinessCard = root.Q<VisualElement>("readiness-card");
+            readinessList = root.Q<VisualElement>("readiness-list");
             explodeGestureSlot = root.Q<VisualElement>("explode-gesture-slot");
             implodeGestureSlot = root.Q<VisualElement>("implode-gesture-slot");
             restoreGestureSlot = root.Q<VisualElement>("restore-gesture-slot");
+            gestureConflictBox = root.Q<VisualElement>("gesture-conflict-box");
+            gestureAdvisoryBox = root.Q<VisualElement>("gesture-advisory-box");
+            presetNoticeBox = root.Q<VisualElement>("preset-notice-box");
+            easeSlot = root.Q<VisualElement>("ease-dropdown-slot");
+
             scanSummaryLabel = root.Q<Label>("scan-summary-label");
             modeHintLabel = root.Q<Label>("mode-hint-label");
             statusLabel = root.Q<Label>("status-label");
+            gestureConflictLabel = root.Q<Label>("gesture-conflict-label");
+            gestureAdvisoryLabel = root.Q<Label>("gesture-advisory-label");
+            presetNoticeLabel = root.Q<Label>("preset-notice-label");
+
             backButton = root.Q<Button>("back-btn");
             nextButton = root.Q<Button>("next-btn");
             createSceneButton = root.Q<Button>("create-scene-btn");
@@ -110,7 +142,7 @@ namespace Xarc.InsightView.Editor
 
         private void SetupPage1(VisualElement root)
         {
-            var sceneNameField = root.Q<TextField>("scene-name-field");
+            sceneNameField = root.Q<TextField>("scene-name-field");
             sceneNameField.value = data.sceneName;
             sceneNameField.RegisterValueChangedCallback(evt =>
             {
@@ -118,14 +150,19 @@ namespace Xarc.InsightView.Editor
                 RefreshNavigationState();
             });
 
-            var modeField = root.Q<EnumField>("experience-mode-field");
-            modeField.Init(data.experienceMode);
-            modeField.RegisterValueChangedCallback(evt =>
+            experienceModeField = root.Q<EnumField>("experience-mode-field");
+            experienceModeField.Init(data.experienceMode);
+            experienceModeField.RegisterValueChangedCallback(evt =>
             {
                 data.experienceMode = (ExperienceMode)evt.newValue;
-                UpdateModeHint();
+                UpdateModeHintAndStudioVisibility();
+                RefreshReadinessChecklist();
             });
-            UpdateModeHint();
+
+            studioVrToggle = root.Q<Toggle>("studio-vr-toggle");
+            studioVrToggle.value = data.includeStudioVREnvironment;
+            studioVrToggle.RegisterValueChangedCallback(evt => data.includeStudioVREnvironment = evt.newValue);
+            UpdateModeHintAndStudioVisibility();
 
             var frameworkSlot = root.Q<VisualElement>("vr-framework-slot");
             var backends = InsightViewEditorBackends.GetAll();
@@ -146,6 +183,7 @@ namespace Xarc.InsightView.Editor
                 {
                     data.vrFrameworkId = evt.newValue;
                     RebuildGestureDropdowns();
+                    RefreshReadinessChecklist();
                 });
                 frameworkSlot.Add(frameworkPopup);
                 backendWarningBox.AddToClassList("hidden");
@@ -167,7 +205,11 @@ namespace Xarc.InsightView.Editor
                 TMP_PackageUtilities.ImportProjectResourcesMenu();
                 RefreshPrerequisiteWarnings();
             };
+
+            root.Q<Button>("recheck-readiness-btn").clicked += RefreshReadinessChecklist;
+
             RefreshPrerequisiteWarnings();
+            RefreshReadinessChecklist();
         }
 
         private void SetupPage2(VisualElement root)
@@ -215,27 +257,34 @@ namespace Xarc.InsightView.Editor
 
         private void SetupPage4(VisualElement root)
         {
-            var spacingField = root.Q<FloatField>("spacing-field");
+            spacingField = root.Q<FloatField>("spacing-field");
             spacingField.value = data.spacingMultiplier;
             spacingField.RegisterValueChangedCallback(evt => data.spacingMultiplier = Mathf.Max(0f, evt.newValue));
 
-            var easeSlot = root.Q<VisualElement>("ease-dropdown-slot");
             var allEases = Enum.GetValues(typeof(Ease))
                 .Cast<Ease>()
                 .Where(e => e != Ease.INTERNAL_Zero && e != Ease.INTERNAL_Custom)
                 .ToList();
 
-            var easePopup = new PopupField<Ease>("Animation Type (DOTween)", allEases, data.easeType);
+            easePopup = new PopupField<Ease>("Animation Type (DOTween)", allEases, data.easeType);
             easePopup.RegisterValueChangedCallback(evt => data.easeType = evt.newValue);
             easeSlot.Add(easePopup);
 
-            var durationField = root.Q<FloatField>("duration-field");
+            durationField = root.Q<FloatField>("duration-field");
             durationField.value = data.animationDuration;
             durationField.RegisterValueChangedCallback(evt => data.animationDuration = Mathf.Max(0.05f, evt.newValue));
 
-            var labelsToggle = root.Q<Toggle>("show-labels-toggle");
-            labelsToggle.value = data.showLabelsAtStart;
-            labelsToggle.RegisterValueChangedCallback(evt => data.showLabelsAtStart = evt.newValue);
+            showLabelsToggle = root.Q<Toggle>("show-labels-toggle");
+            showLabelsToggle.value = data.showLabelsAtStart;
+            showLabelsToggle.RegisterValueChangedCallback(evt => data.showLabelsAtStart = evt.newValue);
+
+            attachPartScriptsToggle = root.Q<Toggle>("attach-part-scripts-toggle");
+            attachPartScriptsToggle.value = data.attachPerPartScripts;
+            attachPartScriptsToggle.RegisterValueChangedCallback(evt => data.attachPerPartScripts = evt.newValue);
+
+            root.Q<Button>("load-preset-btn").clicked += HandleLoadPreset;
+            root.Q<Button>("save-preset-btn").clicked += HandleSavePreset;
+            root.Q<Button>("reset-gestures-btn").clicked += HandleResetDefaultGestures;
 
             RebuildGestureDropdowns();
         }
@@ -250,27 +299,305 @@ namespace Xarc.InsightView.Editor
             if (backend == null)
             {
                 explodeGestureSlot.Add(new Label("Install an XR framework backend to configure gesture bindings."));
+                RefreshGestureValidation();
                 return;
             }
 
             var options = backend.GetGestureOptions().ToList();
-            if (options.Count == 0) return;
+            if (options.Count == 0)
+            {
+                RefreshGestureValidation();
+                return;
+            }
 
             if (!options.Contains(data.explodeGesture)) data.explodeGesture = backend.DefaultExplodeGesture;
             if (!options.Contains(data.implodeGesture)) data.implodeGesture = backend.DefaultImplodeGesture;
             if (!options.Contains(data.restoreBaselineGesture)) data.restoreBaselineGesture = backend.DefaultRestoreGesture;
 
             var explodePopup = new PopupField<string>("Explode Gesture", options, data.explodeGesture);
-            explodePopup.RegisterValueChangedCallback(evt => data.explodeGesture = evt.newValue);
+            explodePopup.RegisterValueChangedCallback(evt =>
+            {
+                data.explodeGesture = evt.newValue;
+                RefreshGestureValidation();
+                RefreshNavigationState();
+            });
             explodeGestureSlot.Add(explodePopup);
 
             var implodePopup = new PopupField<string>("Implode Gesture", options, data.implodeGesture);
-            implodePopup.RegisterValueChangedCallback(evt => data.implodeGesture = evt.newValue);
+            implodePopup.RegisterValueChangedCallback(evt =>
+            {
+                data.implodeGesture = evt.newValue;
+                RefreshGestureValidation();
+                RefreshNavigationState();
+            });
             implodeGestureSlot.Add(implodePopup);
 
             var restorePopup = new PopupField<string>("Restore Baseline Gesture", options, data.restoreBaselineGesture);
-            restorePopup.RegisterValueChangedCallback(evt => data.restoreBaselineGesture = evt.newValue);
+            restorePopup.RegisterValueChangedCallback(evt =>
+            {
+                data.restoreBaselineGesture = evt.newValue;
+                RefreshGestureValidation();
+                RefreshNavigationState();
+            });
             restoreGestureSlot.Add(restorePopup);
+
+            RefreshGestureValidation();
+        }
+
+        private void RefreshReadinessChecklist()
+        {
+            if (readinessList == null || readinessCard == null) return;
+            readinessList.Clear();
+
+            var backend = InsightViewEditorBackends.Get(data.vrFrameworkId);
+            if (backend == null)
+            {
+                readinessCard.AddToClassList("hidden");
+                return;
+            }
+
+            readinessCard.RemoveFromClassList("hidden");
+            var checks = backend.GetReadinessChecks(data.experienceMode);
+            if (checks == null) return;
+
+            for (var i = 0; i < checks.Count; i++)
+            {
+                var item = checks[i];
+                var row = new VisualElement();
+                row.AddToClassList("readiness-row");
+
+                var left = new VisualElement();
+                left.AddToClassList("readiness-left");
+
+                var badgeText = item.Status switch
+                {
+                    ReadinessStatus.Pass => "PASS",
+                    ReadinessStatus.Fail => "FAIL",
+                    _ => "CHECK"
+                };
+                var badgeClass = item.Status switch
+                {
+                    ReadinessStatus.Pass => "readiness-badge--pass",
+                    ReadinessStatus.Fail => "readiness-badge--fail",
+                    _ => "readiness-badge--warn"
+                };
+
+                var badge = new Label(badgeText);
+                badge.AddToClassList("readiness-badge");
+                badge.AddToClassList(badgeClass);
+
+                var textCol = new VisualElement();
+                textCol.AddToClassList("readiness-text-col");
+                var titleLabel = new Label(item.Label);
+                titleLabel.AddToClassList("readiness-title");
+                var detailLabel = new Label(item.Detail);
+                detailLabel.AddToClassList("readiness-detail");
+
+                textCol.Add(titleLabel);
+                textCol.Add(detailLabel);
+                left.Add(badge);
+                left.Add(textCol);
+                row.Add(left);
+
+                if (item.FixAction != null && !string.IsNullOrEmpty(item.FixLabel))
+                {
+                    var action = item.FixAction;
+                    var fixBtn = new Button(() =>
+                    {
+                        action();
+                        RefreshReadinessChecklist();
+                    })
+                    {
+                        text = item.FixLabel
+                    };
+                    fixBtn.AddToClassList("compact-btn");
+                    row.Add(fixBtn);
+                }
+
+                readinessList.Add(row);
+            }
+        }
+
+        private void HandleLoadPreset()
+        {
+            var absPath = EditorUtility.OpenFilePanelWithFilters(
+                "Load Insight View Preset",
+                "Assets",
+                new[] { "Insight View Preset", "asset" });
+            if (string.IsNullOrEmpty(absPath))
+                return;
+
+            var normalizedDataPath = Path.GetFullPath(Application.dataPath).Replace('\\', '/');
+            var normalizedSelected = Path.GetFullPath(absPath).Replace('\\', '/');
+            if (!normalizedSelected.StartsWith(normalizedDataPath, StringComparison.OrdinalIgnoreCase))
+            {
+                EditorUtility.DisplayDialog("Insight View", "Please select a preset inside this project's Assets folder.", "OK");
+                return;
+            }
+
+            var relativeAssetPath = "Assets" + normalizedSelected.Substring(normalizedDataPath.Length);
+            var preset = AssetDatabase.LoadAssetAtPath<InsightViewPreset>(relativeAssetPath);
+            if (preset == null)
+            {
+                EditorUtility.DisplayDialog("Insight View", "Selected asset is not a valid InsightViewPreset.", "OK");
+                return;
+            }
+
+            ApplyPreset(preset, relativeAssetPath);
+        }
+
+        public void ApplyPreset(InsightViewPreset preset, string sourceLabel = null)
+        {
+            if (preset == null) return;
+
+            preset.ApplyTo(data);
+
+            var backend = InsightViewEditorBackends.Get(data.vrFrameworkId);
+            var remapped = new List<string>();
+            if (backend != null)
+            {
+                var options = backend.GetGestureOptions();
+                if (!options.Contains(data.explodeGesture))
+                {
+                    data.explodeGesture = backend.DefaultExplodeGesture;
+                    remapped.Add("Explode");
+                }
+                if (!options.Contains(data.implodeGesture))
+                {
+                    data.implodeGesture = backend.DefaultImplodeGesture;
+                    remapped.Add("Implode");
+                }
+                if (!options.Contains(data.restoreBaselineGesture))
+                {
+                    data.restoreBaselineGesture = backend.DefaultRestoreGesture;
+                    remapped.Add("Restore Baseline");
+                }
+            }
+
+            SyncFieldsFromData();
+
+            var labelText = string.IsNullOrEmpty(sourceLabel)
+                ? $"Loaded preset \"{preset.name}\"."
+                : $"Loaded preset \"{sourceLabel}\".";
+            if (remapped.Count > 0)
+                labelText += $" Remapped unsupported gesture(s) ({string.Join(", ", remapped)}) to backend defaults.";
+
+            presetNoticeLabel.text = labelText;
+            presetNoticeBox.RemoveFromClassList("hidden");
+        }
+
+        private void HandleSavePreset()
+        {
+            var savePath = EditorUtility.SaveFilePanelInProject(
+                "Save Insight View Preset",
+                "InsightViewPreset",
+                "asset",
+                "Choose where to save the Insight View configuration preset.");
+            if (string.IsNullOrEmpty(savePath))
+                return;
+
+            var preset = CreateInstance<InsightViewPreset>();
+            preset.CopyFrom(data);
+            AssetDatabase.CreateAsset(preset, savePath);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            presetNoticeLabel.text = $"Saved preset to \"{savePath}\".";
+            presetNoticeBox.RemoveFromClassList("hidden");
+        }
+
+        private void HandleResetDefaultGestures()
+        {
+            var backend = InsightViewEditorBackends.Get(data.vrFrameworkId);
+            if (backend == null) return;
+
+            data.explodeGesture = backend.DefaultExplodeGesture;
+            data.implodeGesture = backend.DefaultImplodeGesture;
+            data.restoreBaselineGesture = backend.DefaultRestoreGesture;
+            RebuildGestureDropdowns();
+            RefreshNavigationState();
+        }
+
+        private void SyncFieldsFromData()
+        {
+            if (experienceModeField != null) experienceModeField.SetValueWithoutNotify(data.experienceMode);
+            if (studioVrToggle != null) studioVrToggle.SetValueWithoutNotify(data.includeStudioVREnvironment);
+            if (spacingField != null) spacingField.SetValueWithoutNotify(data.spacingMultiplier);
+            if (easePopup != null) easePopup.SetValueWithoutNotify(data.easeType);
+            if (durationField != null) durationField.SetValueWithoutNotify(data.animationDuration);
+            if (showLabelsToggle != null) showLabelsToggle.SetValueWithoutNotify(data.showLabelsAtStart);
+            if (attachPartScriptsToggle != null) attachPartScriptsToggle.SetValueWithoutNotify(data.attachPerPartScripts);
+
+            UpdateModeHintAndStudioVisibility();
+            RefreshReadinessChecklist();
+            RebuildGestureDropdowns();
+            RefreshNavigationState();
+        }
+
+        private static bool IsUnboundGesture(string gesture)
+        {
+            return string.IsNullOrWhiteSpace(gesture)
+                   || string.Equals(gesture, "NoGesture", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(gesture, "None", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool HasGestureConflict(out string conflictMessage)
+        {
+            var bindings = new (string action, string gesture)[]
+            {
+                ("Explode", data.explodeGesture),
+                ("Implode", data.implodeGesture),
+                ("Restore Baseline", data.restoreBaselineGesture)
+            };
+
+            var byGesture = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < bindings.Length; i++)
+            {
+                var (action, gesture) = bindings[i];
+                if (IsUnboundGesture(gesture)) continue;
+
+                if (!byGesture.TryGetValue(gesture, out var actions))
+                {
+                    actions = new List<string>();
+                    byGesture[gesture] = actions;
+                }
+                actions.Add(action);
+            }
+
+            var conflicts = new List<string>();
+            foreach (var kvp in byGesture)
+            {
+                if (kvp.Value.Count > 1)
+                    conflicts.Add($"{string.Join(" & ", kvp.Value)} both use \"{kvp.Key}\"");
+            }
+
+            if (conflicts.Count > 0)
+            {
+                conflictMessage = $"Gesture conflict: {string.Join("; ", conflicts)}. Assign distinct gestures before creating the scene.";
+                return true;
+            }
+
+            conflictMessage = string.Empty;
+            return false;
+        }
+
+        private void RefreshGestureValidation()
+        {
+            if (gestureConflictBox == null || gestureAdvisoryBox == null) return;
+
+            var hasConflict = HasGestureConflict(out var conflictMessage);
+            gestureConflictBox.EnableInClassList("hidden", !hasConflict);
+            if (hasConflict)
+                gestureConflictLabel.text = conflictMessage;
+
+            var unbound = new List<string>();
+            if (IsUnboundGesture(data.explodeGesture)) unbound.Add("Explode");
+            if (IsUnboundGesture(data.implodeGesture)) unbound.Add("Implode");
+
+            var showAdvisory = unbound.Count > 0;
+            gestureAdvisoryBox.EnableInClassList("hidden", !showAdvisory);
+            if (showAdvisory)
+                gestureAdvisoryLabel.text = $"Advisory: {string.Join(" and ", unbound)} set to NoGesture (can still be triggered via Editor shortcuts or script).";
         }
 
         private void SetupFooter(VisualElement root)
@@ -336,6 +663,12 @@ namespace Xarc.InsightView.Editor
 
         private void HandleCreateScene()
         {
+            if (HasGestureConflict(out var conflictMessage))
+            {
+                EditorUtility.DisplayDialog("Insight View", conflictMessage, "OK");
+                return;
+            }
+
             try
             {
                 var scenePath = InsightViewSceneBuilder.CreateScene(data);
@@ -359,6 +692,8 @@ namespace Xarc.InsightView.Editor
                 RebuildPartsTable();
 
             RefreshPrerequisiteWarnings();
+            RefreshReadinessChecklist();
+            RefreshGestureValidation();
             RefreshStepUI();
         }
 
@@ -380,6 +715,7 @@ namespace Xarc.InsightView.Editor
             backButton.SetEnabled(currentPage > 0);
 
             var hasBackend = InsightViewEditorBackends.Get(data.vrFrameworkId) != null;
+            var hasConflict = HasGestureConflict(out _);
             var canAdvance = currentPage switch
             {
                 0 => !string.IsNullOrWhiteSpace(data.sceneName),
@@ -394,7 +730,12 @@ namespace Xarc.InsightView.Editor
             nextButton.SetEnabled(canAdvance);
 
             createSceneButton.EnableInClassList("hidden", !isLastPage);
-            createSceneButton.SetEnabled(hasBackend && data.modelAsset != null && data.isEngineInitialized && !string.IsNullOrWhiteSpace(data.sceneName));
+            createSceneButton.SetEnabled(
+                hasBackend
+                && !hasConflict
+                && data.modelAsset != null
+                && data.isEngineInitialized
+                && !string.IsNullOrWhiteSpace(data.sceneName));
         }
 
         private void RefreshPrerequisiteWarnings()
@@ -418,12 +759,15 @@ namespace Xarc.InsightView.Editor
             }
         }
 
-        private void UpdateModeHint()
+        private void UpdateModeHintAndStudioVisibility()
         {
+            if (studioVrToggle != null)
+                studioVrToggle.EnableInClassList("hidden", data.experienceMode == ExperienceMode.MR);
+
             if (modeHintLabel == null) return;
             modeHintLabel.text = data.experienceMode switch
             {
-                ExperienceMode.VR => "VR Mode: Passthrough is disabled and standard Skybox/VR environment rendering is active.",
+                ExperienceMode.VR => "VR Mode: Passthrough is disabled and the Studio VR Environment is active.",
                 ExperienceMode.MR => "MR Mode: Meta Passthrough Underlay is active with transparent camera background.",
                 _ => "Both Mode: Starts in MR and adds a floating/wrist UI button to toggle VR ↔ MR during gameplay."
             };

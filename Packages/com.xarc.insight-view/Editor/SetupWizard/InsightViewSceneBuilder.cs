@@ -35,6 +35,14 @@ namespace Xarc.InsightView.Editor
 
             CreateDirectionalLight();
 
+            GameObject vrEnvironmentRoot = null;
+            if (data.experienceMode != ExperienceMode.MR && data.includeStudioVREnvironment)
+            {
+                vrEnvironmentRoot = new GameObject("InsightView_VRStudio");
+                var studio = vrEnvironmentRoot.AddComponent<StudioVREnvironment>();
+                studio.EnsureBuilt();
+            }
+
             var modelInstance = (GameObject)PrefabUtility.InstantiatePrefab(data.modelAsset);
             if (modelInstance == null)
                 modelInstance = UnityEngine.Object.Instantiate(data.modelAsset);
@@ -58,6 +66,7 @@ namespace Xarc.InsightView.Editor
             var rootDisplayName = string.Empty;
             var partConfigs = new List<ExplodedPartConfig>();
             var grabbableParts = new List<GameObject>();
+            var grabbableSet = new HashSet<GameObject>();
 
             for (var i = 0; i < resolvedEntries.Count; i++)
             {
@@ -71,17 +80,27 @@ namespace Xarc.InsightView.Editor
                     continue;
                 }
 
-                if (partTransform.parent == modelInstance.transform || entry.hasRenderer || entry.direction != PartExplosionDirection.Stay || !string.IsNullOrWhiteSpace(entry.displayName))
-                {
-                    partConfigs.Add(new ExplodedPartConfig
-                    {
-                        partTransform = partTransform,
-                        displayName = entry.displayName?.Trim() ?? string.Empty,
-                        direction = entry.direction
-                    });
+                var isDirectChild = partTransform.parent == modelInstance.transform;
+                var isConfiguredPart = isDirectChild
+                    || entry.hasRenderer
+                    || entry.direction != PartExplosionDirection.Stay
+                    || !string.IsNullOrWhiteSpace(entry.displayName);
 
-                    if (partTransform.parent == modelInstance.transform)
-                        grabbableParts.Add(partTransform.gameObject);
+                if (!isConfiguredPart)
+                    continue;
+
+                partConfigs.Add(new ExplodedPartConfig
+                {
+                    partTransform = partTransform,
+                    displayName = entry.displayName?.Trim() ?? string.Empty,
+                    direction = entry.direction
+                });
+
+                // Make direct children and any nested part with a configured direction or renderer grabbable.
+                if ((isDirectChild || entry.direction != PartExplosionDirection.Stay || entry.hasRenderer)
+                    && grabbableSet.Add(partTransform.gameObject))
+                {
+                    grabbableParts.Add(partTransform.gameObject);
                 }
             }
 
@@ -94,6 +113,9 @@ namespace Xarc.InsightView.Editor
             controller.animationDuration = data.animationDuration;
             controller.explodeEase = data.easeType;
 
+            if (data.attachPerPartScripts)
+                AttachPerPartScripts(controller, modelInstance, rootDisplayName, partConfigs);
+
             var labelManager = managerGo.AddComponent<PartLabelManager>();
             labelManager.Configure(controller, data.showLabelsAtStart);
 
@@ -105,7 +127,8 @@ namespace Xarc.InsightView.Editor
                 controller,
                 modeController,
                 modelInstance,
-                grabbableParts);
+                grabbableParts,
+                vrEnvironmentRoot);
 
             BuildFloatingMenu(backend, modeController, labelManager, menuAnchor);
 
@@ -116,6 +139,26 @@ namespace Xarc.InsightView.Editor
 
             AssetDatabase.Refresh();
             return scenePath;
+        }
+
+        private static void AttachPerPartScripts(
+            ExplodedObjectController controller,
+            GameObject modelInstance,
+            string rootDisplayName,
+            List<ExplodedPartConfig> partConfigs)
+        {
+            var rootPart = modelInstance.GetComponent<InsightViewPart>() ?? modelInstance.AddComponent<InsightViewPart>();
+            rootPart.Configure(controller, rootFlag: true, rootDisplayName, PartExplosionDirection.Stay);
+
+            for (var i = 0; i < partConfigs.Count; i++)
+            {
+                var cfg = partConfigs[i];
+                if (cfg == null || cfg.partTransform == null) continue;
+
+                var partGo = cfg.partTransform.gameObject;
+                var partComponent = partGo.GetComponent<InsightViewPart>() ?? partGo.AddComponent<InsightViewPart>();
+                partComponent.Configure(controller, rootFlag: false, cfg.displayName, cfg.direction);
+            }
         }
 
         private static void CreateDirectionalLight()

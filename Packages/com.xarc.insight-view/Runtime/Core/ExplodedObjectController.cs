@@ -63,12 +63,70 @@ namespace Xarc.InsightView
         private void Awake()
         {
             ResolveInteractableAdapter();
+            SyncFromPartComponents();
             CacheBaselineStates();
             CacheOriginalStates();
 
             CacheInteractableObjects();
             ChildObjInteractableManipulator(false);
             RootObjInteractableManipulator(true);
+        }
+
+        /// <summary>
+        /// Reads <see cref="InsightViewPart"/> components under <see cref="RootObject"/> (if present)
+        /// and syncs <see cref="rootDisplayName"/> and <see cref="partConfigs"/> cleanly.
+        /// </summary>
+        public void SyncFromPartComponents()
+        {
+            if (RootObject == null) return;
+
+            var parts = RootObject.GetComponentsInChildren<InsightViewPart>(true);
+            var matching = new List<InsightViewPart>();
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var part = parts[i];
+                if (part != null && (part.controller == null || part.controller == this))
+                    matching.Add(part);
+            }
+
+            if (matching.Count == 0)
+                return;
+
+            var updatedConfigs = new List<ExplodedPartConfig>();
+            var seen = new HashSet<Transform>();
+
+            for (var i = 0; i < matching.Count; i++)
+            {
+                var part = matching[i];
+                if (part.isRoot || part.gameObject == RootObject)
+                {
+                    rootDisplayName = part.displayName?.Trim() ?? string.Empty;
+                    continue;
+                }
+
+                if (!seen.Add(part.transform))
+                    continue;
+
+                updatedConfigs.Add(new ExplodedPartConfig
+                {
+                    partTransform = part.transform,
+                    displayName = part.displayName?.Trim() ?? string.Empty,
+                    direction = part.direction
+                });
+            }
+
+            // Preserve any manual partConfigs entries that have no InsightViewPart attached.
+            if (partConfigs != null)
+            {
+                for (var i = 0; i < partConfigs.Count; i++)
+                {
+                    var existing = partConfigs[i];
+                    if (existing != null && existing.partTransform != null && seen.Add(existing.partTransform))
+                        updatedConfigs.Add(existing);
+                }
+            }
+
+            partConfigs = updatedConfigs;
         }
 
         private void ResolveInteractableAdapter()
@@ -159,7 +217,26 @@ namespace Xarc.InsightView
                 return;
             }
 
-            RootObject.GetChildGameObjects(childObjects);
+            var directChildren = new List<GameObject>();
+            RootObject.GetChildGameObjects(directChildren);
+
+            var seen = new HashSet<GameObject>();
+            for (var i = 0; i < directChildren.Count; i++)
+            {
+                var go = directChildren[i];
+                if (go != null && seen.Add(go))
+                    childObjects.Add(go);
+            }
+
+            // Include any configured nested descendants so depth >= 2 parts also toggle grabbing cleanly.
+            foreach (var partTransform in GetAllConfiguredParts())
+            {
+                if (partTransform == null || partTransform.gameObject == RootObject)
+                    continue;
+
+                if (seen.Add(partTransform.gameObject))
+                    childObjects.Add(partTransform.gameObject);
+            }
         }
 
         private void SetInteractableState(GameObject target, bool enable)

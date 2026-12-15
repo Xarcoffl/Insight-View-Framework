@@ -25,7 +25,7 @@
 
     <!-- Page Body -->
     <ui:ScrollView name="page-scroll" class="page-scroll">
-      <!-- Page 1: Basic Settings -->
+      <!-- Page 1: Basic Settings & XR Readiness -->
       <ui:VisualElement name="page-0" class="wizard-page">
         <ui:Label text="Basic Project Settings" class="section-title" />
         <ui:Label text="Configure the target scene name, VR/MR display mode, and XR framework adapter." class="section-subtitle" />
@@ -33,6 +33,7 @@
           <ui:TextField name="scene-name-field" label="Scene Name" class="wizard-field" />
           <uie:EnumField name="experience-mode-field" label="Experience Mode" class="wizard-field" />
           <ui:Label name="mode-hint-label" text="Both enables a floating/wrist UI button so users can toggle between VR and MR Passthrough at runtime." class="hint-text" />
+          <ui:Toggle name="studio-vr-toggle" label="Include Studio VR Environment" class="wizard-field" />
           <ui:VisualElement name="vr-framework-slot" class="wizard-field-row" />
           <ui:Toggle name="add-build-settings-toggle" label="Add to Build Settings" class="wizard-field" />
         </ui:VisualElement>
@@ -44,6 +45,14 @@
         <ui:VisualElement name="tmp-warning-box" class="warning-box hidden">
           <ui:Label text="TextMeshPro Essential Resources are not imported yet. World-space Display Names require TMP resources to render." class="warning-text" />
           <ui:Button name="import-tmp-btn" text="Import TMP Essential Resources" class="secondary-btn" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="readiness-card" class="card">
+          <ui:VisualElement class="card-header-row">
+            <ui:Label text="XR Readiness Checklist" class="card-heading" />
+            <ui:Button name="recheck-readiness-btn" text="Re-check" class="compact-btn" />
+          </ui:VisualElement>
+          <ui:VisualElement name="readiness-list" class="readiness-list" />
         </ui:VisualElement>
       </ui:VisualElement>
 
@@ -84,16 +93,31 @@
         <ui:VisualElement name="parts-table-body" class="table-body" />
       </ui:VisualElement>
 
-      <!-- Page 4: Experience & Gestures -->
+      <!-- Page 4: Experience, Presets & Gestures -->
       <ui:VisualElement name="page-3" class="wizard-page hidden">
-        <ui:Label text="Experience &amp; Gesture Configuration" class="section-title" />
-        <ui:Label text="Tune explosion spacing, DOTween easing, duration, and hand microgesture bindings." class="section-subtitle" />
+        <ui:VisualElement class="page-title-row">
+          <ui:VisualElement>
+            <ui:Label text="Experience &amp; Gesture Configuration" class="section-title" />
+            <ui:Label text="Tune explosion spacing, DOTween easing, duration, per-part scripts, and hand microgesture bindings." class="section-subtitle" />
+          </ui:VisualElement>
+          <ui:VisualElement class="toolbar-actions">
+            <ui:Button name="load-preset-btn" text="Load Preset..." class="secondary-btn" />
+            <ui:Button name="save-preset-btn" text="Save Preset..." class="secondary-btn" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="preset-notice-box" class="summary-box hidden">
+          <ui:Label name="preset-notice-label" text="" class="summary-text" />
+        </ui:VisualElement>
+
         <ui:VisualElement class="card">
-          <ui:Label text="Animation &amp; Labels" class="card-heading" />
+          <ui:Label text="Animation, Labels &amp; Part Scripts" class="card-heading" />
           <ui:FloatField name="spacing-field" label="Part Gap Multiplier" class="wizard-field" />
           <ui:VisualElement name="ease-dropdown-slot" class="wizard-field-row" />
           <ui:FloatField name="duration-field" label="Animation Duration (s)" class="wizard-field" />
           <ui:Toggle name="show-labels-toggle" label="Show Part Labels on Start" class="wizard-field" />
+          <ui:Toggle name="attach-part-scripts-toggle" label="Attach Per-Part Inspector Scripts" class="wizard-field" />
+          <ui:Label text="Adds an InsightViewPart component to the root and each part so you can edit Display Names and Directions directly in the Inspector." class="hint-text" />
         </ui:VisualElement>
 
         <ui:VisualElement class="card">
@@ -101,6 +125,15 @@
           <ui:VisualElement name="explode-gesture-slot" class="wizard-field-row" />
           <ui:VisualElement name="implode-gesture-slot" class="wizard-field-row" />
           <ui:VisualElement name="restore-gesture-slot" class="wizard-field-row" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="gesture-conflict-box" class="error-box hidden">
+          <ui:Label name="gesture-conflict-label" text="" class="error-text" />
+          <ui:Button name="reset-gestures-btn" text="Reset Defaults" class="secondary-btn" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="gesture-advisory-box" class="warning-box hidden">
+          <ui:Label name="gesture-advisory-label" text="" class="warning-text" />
         </ui:VisualElement>
       </ui:VisualElement>
     </ui:ScrollView>

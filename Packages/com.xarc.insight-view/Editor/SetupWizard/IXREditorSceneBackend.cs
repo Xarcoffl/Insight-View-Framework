@@ -4,8 +4,25 @@ using UnityEngine;
 
 namespace Xarc.InsightView.Editor
 {
+    public enum ReadinessStatus
+    {
+        Pass = 0,
+        Warning = 1,
+        Fail = 2
+    }
+
+    public class XRReadinessCheckItem
+    {
+        public string Id;
+        public string Label;
+        public ReadinessStatus Status;
+        public string Detail;
+        public string FixLabel;
+        public Action FixAction;
+    }
+
     /// <summary>
-    /// Abstracts XR-SDK-specific Editor scene generation (camera rig, grab interactables, input, passthrough, canvas interaction).
+    /// Abstracts XR-SDK-specific Editor scene generation (camera rig, grab interactables, input, passthrough, readiness checks).
     /// </summary>
     public interface IXREditorSceneBackend
     {
@@ -15,6 +32,8 @@ namespace Xarc.InsightView.Editor
         string DefaultExplodeGesture { get; }
         string DefaultImplodeGesture { get; }
         string DefaultRestoreGesture { get; }
+
+        IReadOnlyList<XRReadinessCheckItem> GetReadinessChecks(ExperienceMode mode);
 
         /// <summary>
         /// Builds the XR rig, wires runtime adapters/input onto <paramref name="managerGo"/>,
@@ -27,7 +46,8 @@ namespace Xarc.InsightView.Editor
             ExplodedObjectController controller,
             XRModeController modeController,
             GameObject modelInstance,
-            IEnumerable<GameObject> grabbableParts);
+            IEnumerable<GameObject> grabbableParts,
+            GameObject vrEnvironmentRoot);
 
         void MakeCanvasInteractable(GameObject canvasGo);
     }

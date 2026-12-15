@@ -42,13 +42,19 @@ namespace Xarc.InsightView.MetaXR.Editor
             return Enum.GetNames(typeof(OVRHand.MicrogestureType));
         }
 
+        public IReadOnlyList<XRReadinessCheckItem> GetReadinessChecks(ExperienceMode mode)
+        {
+            return MetaXRReadinessChecker.GetChecks(mode);
+        }
+
         public Transform BuildRigAndWire(
             InsightViewWizardData data,
             GameObject managerGo,
             ExplodedObjectController controller,
             XRModeController modeController,
             GameObject modelInstance,
-            IEnumerable<GameObject> grabbableParts)
+            IEnumerable<GameObject> grabbableParts,
+            GameObject vrEnvironmentRoot)
         {
             var rigCtx = BuildRig(data.experienceMode);
             MakeAssemblyGrabbable(modelInstance, grabbableParts);
@@ -68,7 +74,7 @@ namespace Xarc.InsightView.MetaXR.Editor
             var centerEyeCam = rigCtx.CameraRig != null && rigCtx.CameraRig.centerEyeAnchor != null
                 ? rigCtx.CameraRig.centerEyeAnchor.GetComponent<Camera>()
                 : Camera.main;
-            passthroughAdapter.Configure(rigCtx.PassthroughLayer, centerEyeCam);
+            passthroughAdapter.Configure(rigCtx.PassthroughLayer, centerEyeCam, vrEnvironmentRoot);
 
             var initialActive = data.experienceMode == ExperienceMode.VR ? ActiveXRMode.VR : ActiveXRMode.MR;
             modeController.Configure(data.experienceMode, initialActive, passthroughAdapter);

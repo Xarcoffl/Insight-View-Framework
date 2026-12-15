@@ -24,6 +24,7 @@ namespace Xarc.InsightView.Editor
         // Step 1: Basic Settings
         public string sceneName = "Insight View Scene";
         public ExperienceMode experienceMode = ExperienceMode.Both;
+        public bool includeStudioVREnvironment = true;
         public string vrFrameworkId = "meta-xr";
         public bool addToBuildSettings = true;
 
@@ -37,6 +38,7 @@ namespace Xarc.InsightView.Editor
         public Ease easeType = Ease.OutQuad;
         public float animationDuration = 1.0f;
         public bool showLabelsAtStart = true;
+        public bool attachPerPartScripts = true;
         public string explodeGesture = "SwipeLeft";
         public string implodeGesture = "SwipeRight";
         public string restoreBaselineGesture = "ThumbTap";
