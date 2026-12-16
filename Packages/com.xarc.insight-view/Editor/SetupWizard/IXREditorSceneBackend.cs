@@ -50,6 +50,7 @@ namespace Xarc.InsightView.Editor
             GameObject vrEnvironmentRoot);
 
         void MakeCanvasInteractable(GameObject canvasGo);
+        void MakeGrabbableObject(GameObject target);
     }
 
     /// <summary>

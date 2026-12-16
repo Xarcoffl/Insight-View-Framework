@@ -42,9 +42,10 @@ namespace Xarc.InsightView
         public bool drawGizmos = true;
         [Range(0.5f, 1f)] public float arrowLength = 0.5f;
 
-        private readonly Dictionary<Transform, TransformState> originalStates = new();
-        private readonly Dictionary<Transform, TransformState> baselineStates = new();
-        private readonly Dictionary<Transform, Vector3> explodedTargets = new();
+        private readonly Dictionary<Transform, LocalTransformState> originalLocalStates = new();
+        private readonly Dictionary<Transform, LocalTransformState> baselineLocalStates = new();
+        private readonly Dictionary<Transform, Vector3> explodedLocalTargets = new();
+        private readonly Dictionary<Transform, ExplodedPartConfig> partConfigLookup = new();
         private readonly Dictionary<Transform, int> partStages = new();
         private readonly Dictionary<Transform, PartExplosionDirection> partDirections = new();
         private readonly List<int> sortedStages = new();
@@ -53,6 +54,7 @@ namespace Xarc.InsightView
         private readonly HashSet<Transform> manuallySnappedParts = new();
 
         private TransformState baselineRootState;
+        private GameObject turntableHandle;
         private IPartInteractableAdapter interactableAdapter;
         private IPartInteractionEvents interactionEvents;
         private Tween progressTween;
@@ -67,6 +69,11 @@ namespace Xarc.InsightView
         public int StageCount => sortedStages.Count;
         public int CurrentStageIndex => GetCurrentStageIndex();
         public IReadOnlyList<ExplodedPartConfig> PartConfigs => partConfigs;
+        public GameObject TurntableHandle { get => turntableHandle; set => turntableHandle = value; }
+        public float CurrentRootScaleRatio =>
+            RootObject != null && baselineRootState.scale.x > 0.0001f
+                ? RootObject.transform.localScale.x / baselineRootState.scale.x
+                : 1f;
 
         /// <summary>
         /// Raised whenever the assembly transitions between grouped (false) and exploded (true).
@@ -141,6 +148,9 @@ namespace Xarc.InsightView
                     continue;
                 }
 
+                if (part.isGroupedDetail)
+                    continue;
+
                 if (!seen.Add(part.transform))
                     continue;
 
@@ -149,7 +159,12 @@ namespace Xarc.InsightView
                     partTransform = part.transform,
                     displayName = part.displayName?.Trim() ?? string.Empty,
                     direction = part.direction,
-                    stage = Mathf.Max(1, part.stage)
+                    stage = Mathf.Max(1, part.stage),
+                    description = part.description?.Trim() ?? string.Empty,
+                    cautionLevel = part.cautionLevel,
+                    cautionText = part.cautionText?.Trim() ?? string.Empty,
+                    audioClip = part.audioClip,
+                    useTtsFallback = part.useTtsFallback
                 });
             }
 
@@ -164,6 +179,20 @@ namespace Xarc.InsightView
             }
 
             partConfigs = updatedConfigs;
+            RebuildConfigLookup();
+        }
+
+        private void RebuildConfigLookup()
+        {
+            partConfigLookup.Clear();
+            if (partConfigs == null) return;
+
+            for (var i = 0; i < partConfigs.Count; i++)
+            {
+                var cfg = partConfigs[i];
+                if (cfg != null && cfg.partTransform != null && !partConfigLookup.ContainsKey(cfg.partTransform))
+                    partConfigLookup[cfg.partTransform] = cfg;
+            }
         }
 
         private void ResolveInteractableAdapter()
@@ -262,10 +291,11 @@ namespace Xarc.InsightView
 
         private void CacheExplodedLayout()
         {
-            explodedTargets.Clear();
+            explodedLocalTargets.Clear();
             partStages.Clear();
             partDirections.Clear();
             sortedStages.Clear();
+            RebuildConfigLookup();
 
             var stageSet = new HashSet<int>();
 
@@ -302,28 +332,32 @@ namespace Xarc.InsightView
             if (sortedStages.Count == 0)
                 sortedStages.Add(1);
 
-            // Compute stay part targets (baseline position)
+            // Compute stay part targets (parent-local baseline position)
             var stayParts = GetPartsForDirection(PartExplosionDirection.Stay);
             for (var i = 0; i < stayParts.Count; i++)
             {
                 var part = stayParts[i];
-                if (baselineStates.TryGetValue(part, out var baseline))
-                    explodedTargets[part] = baseline.position;
+                if (part != null && baselineLocalStates.TryGetValue(part, out var baseline))
+                    explodedLocalTargets[part] = baseline.localPosition;
             }
 
-            // Compute directional targets from baseline positions
+            // Compute directional targets in parent-local space so RootObject can rotate/scale without drift
             foreach (var (direction, _) in GetLegacyDirectionMap())
             {
                 var group = GetPartsForDirection(direction);
                 if (group.Count == 0) continue;
 
-                var dir = direction.ToVector().normalized;
+                var rawDir = direction.ToVector().normalized;
+                var worldDir = RootObject != null
+                    ? RootObject.transform.TransformDirection(rawDir).normalized
+                    : rawDir;
+
                 var orderedParts = group
                     .Where(t => t != null)
                     .OrderBy(t =>
                     {
-                        var pos = baselineStates.TryGetValue(t, out var state) ? state.position : t.position;
-                        return Vector3.Dot(pos, dir);
+                        TryGetBaselineWorldPose(t, out var pos, out _, out _);
+                        return Vector3.Dot(pos, worldDir);
                     })
                     .ToList();
 
@@ -331,13 +365,14 @@ namespace Xarc.InsightView
                 for (var i = 0; i < orderedParts.Count; i++)
                 {
                     var part = orderedParts[i];
-                    var baseline = baselineStates.TryGetValue(part, out var cached)
-                        ? cached
-                        : new TransformState(part);
+                    TryGetBaselineWorldPose(part, out var baselineWorldPos, out _, out _);
 
                     var bounds = GetWorldBounds(part);
-                    var size = Mathf.Abs(Vector3.Dot(bounds.size, dir));
-                    explodedTargets[part] = baseline.position + dir * currentOffset;
+                    var size = Mathf.Abs(Vector3.Dot(bounds.size, worldDir));
+                    var worldTarget = baselineWorldPos + worldDir * currentOffset;
+                    explodedLocalTargets[part] = part.parent != null
+                        ? part.parent.InverseTransformPoint(worldTarget)
+                        : worldTarget;
                     currentOffset += size * spacingMultiplier;
                 }
             }
@@ -359,14 +394,21 @@ namespace Xarc.InsightView
             for (var i = 0; i < directChildren.Count; i++)
             {
                 var go = directChildren[i];
-                if (go != null && seen.Add(go))
+                if (go == null || go == turntableHandle) continue;
+                var partComp = go.GetComponent<InsightViewPart>();
+                if (partComp != null && partComp.isGroupedDetail) continue;
+
+                if (seen.Add(go))
                     childObjects.Add(go);
             }
 
             foreach (var partTransform in GetAllConfiguredParts())
             {
-                if (partTransform == null || partTransform.gameObject == RootObject)
+                if (partTransform == null || partTransform.gameObject == RootObject || partTransform.gameObject == turntableHandle)
                     continue;
+
+                var partComp = partTransform.GetComponent<InsightViewPart>();
+                if (partComp != null && partComp.isGroupedDetail) continue;
 
                 if (seen.Add(partTransform.gameObject))
                     childObjects.Add(partTransform.gameObject);
@@ -453,7 +495,7 @@ namespace Xarc.InsightView
         }
 
         /// <summary>
-        /// Immediately sets normalized explosion progress (0..1), used by the continuous Explode % Slider.
+        /// Immediately sets normalized explosion progress (0..1), preserving the RootObject's current pose and scale.
         /// </summary>
         public void SetExplodeProgress(float normalizedProgress)
         {
@@ -461,22 +503,54 @@ namespace Xarc.InsightView
             progressTween = null;
 
             var clamped = Mathf.Clamp01(normalizedProgress);
-            var wasZero = explodeProgress <= 0.01f;
-            if (wasZero && clamped > 0.01f)
-            {
+            if (explodeProgress <= 0.01f && clamped > 0.01f)
                 manuallySnappedParts.Clear();
-                if (RootObject != null)
-                    baselineRootState.ApplyToInstant(RootObject.transform);
-            }
 
             ApplyProgressImmediate(clamped);
         }
 
+        public bool TryGetBaselineWorldPose(Transform part, out Vector3 worldPos, out Quaternion worldRot, out Vector3 lossyScale)
+        {
+            if (part != null && baselineLocalStates.TryGetValue(part, out var local))
+            {
+                var parent = part.parent;
+                worldPos = parent != null ? parent.TransformPoint(local.localPosition) : local.localPosition;
+                worldRot = parent != null ? parent.rotation * local.localRotation : local.localRotation;
+                var parentLossy = parent != null ? parent.lossyScale : Vector3.one;
+                lossyScale = Vector3.Scale(parentLossy, local.localScale);
+                return true;
+            }
+
+            worldPos = part != null ? part.position : Vector3.zero;
+            worldRot = part != null ? part.rotation : Quaternion.identity;
+            lossyScale = part != null ? part.lossyScale : Vector3.one;
+            return false;
+        }
+
         public bool TryGetBaselineState(Transform part, out TransformState state)
         {
-            if (part != null && baselineStates.TryGetValue(part, out state))
+            if (TryGetBaselineWorldPose(part, out var worldPos, out var worldRot, out _) && part != null)
+            {
+                var scale = baselineLocalStates.TryGetValue(part, out var local) ? local.localScale : part.localScale;
+                state = new TransformState
+                {
+                    position = worldPos,
+                    rotation = worldRot,
+                    scale = scale
+                };
                 return true;
+            }
+
             state = default;
+            return false;
+        }
+
+        public bool TryGetPartConfig(Transform part, out ExplodedPartConfig config)
+        {
+            if (part != null && partConfigLookup.TryGetValue(part, out config))
+                return true;
+
+            config = null;
             return false;
         }
 
@@ -544,11 +618,7 @@ namespace Xarc.InsightView
             targetProgress = Mathf.Clamp01(targetProgress);
 
             if (explodeProgress <= 0.01f && targetProgress > 0.01f)
-            {
                 manuallySnappedParts.Clear();
-                if (RootObject != null)
-                    baselineRootState.ApplyTo(RootObject.transform, animationDuration, explodeEase);
-            }
 
             var delta = Mathf.Abs(targetProgress - explodeProgress);
             var duration = Mathf.Max(0.12f, animationDuration * Mathf.Max(0.35f, delta * sortedStages.Count > 1f ? delta * 1.4f : 1f));
@@ -569,10 +639,14 @@ namespace Xarc.InsightView
             if (restoreRootToBaseline && RootObject != null)
                 baselineRootState.ApplyTo(RootObject.transform, animationDuration, explodeEase);
 
-            foreach (var kvp in originalStates)
+            foreach (var kvp in originalLocalStates)
             {
-                if (kvp.Key != null && !activeGrabbedParts.Contains(kvp.Key))
-                    kvp.Value.ApplyTo(kvp.Key, animationDuration, explodeEase);
+                if (kvp.Key == null || activeGrabbedParts.Contains(kvp.Key))
+                    continue;
+                if (partDirections.TryGetValue(kvp.Key, out var dir) && dir == PartExplosionDirection.Stay)
+                    continue;
+
+                kvp.Value.ApplyTo(kvp.Key, animationDuration, explodeEase);
             }
 
             var startProgress = explodeProgress;
@@ -624,10 +698,14 @@ namespace Xarc.InsightView
                 RootObjInteractableManipulator(false);
             }
 
-            foreach (var kvp in baselineStates)
+            foreach (var kvp in baselineLocalStates)
             {
                 var part = kvp.Key;
                 if (part == null) continue;
+
+                var isStay = partDirections.TryGetValue(part, out var dir) && dir == PartExplosionDirection.Stay;
+                if (isStay)
+                    continue;
 
                 var stage = partStages.TryGetValue(part, out var s) ? s : 1;
                 var localT = GetStageLocalProgress(stage, explodeProgress);
@@ -642,12 +720,12 @@ namespace Xarc.InsightView
                     continue;
 
                 var baseline = kvp.Value;
-                var targetPos = explodedTargets.TryGetValue(part, out var target) ? target : baseline.position;
+                var localTarget = explodedLocalTargets.TryGetValue(part, out var target) ? target : baseline.localPosition;
 
                 part.DOKill();
-                part.position = Vector3.Lerp(baseline.position, targetPos, localT);
-                part.rotation = baseline.rotation;
-                part.localScale = baseline.scale;
+                part.localPosition = Vector3.Lerp(baseline.localPosition, localTarget, localT);
+                part.localRotation = baseline.localRotation;
+                part.localScale = baseline.localScale;
             }
 
             if (prevExploded != nowExploded)
@@ -676,16 +754,16 @@ namespace Xarc.InsightView
 
         public void CacheOriginalStates()
         {
-            originalStates.Clear();
+            originalLocalStates.Clear();
             foreach (var part in GetAllConfiguredParts())
-                originalStates[part] = new TransformState(part);
+                originalLocalStates[part] = new LocalTransformState(part);
         }
 
         private void CacheBaselineStates()
         {
-            baselineStates.Clear();
+            baselineLocalStates.Clear();
             foreach (var part in GetAllConfiguredParts())
-                baselineStates[part] = new TransformState(part);
+                baselineLocalStates[part] = new LocalTransformState(part);
 
             if (RootObject != null)
                 baselineRootState = new TransformState(RootObject.transform);
@@ -763,6 +841,29 @@ namespace Xarc.InsightView
                 t.position = position;
                 t.rotation = rotation;
                 t.localScale = scale;
+            }
+        }
+
+        public struct LocalTransformState
+        {
+            public Vector3 localPosition;
+            public Quaternion localRotation;
+            public Vector3 localScale;
+
+            public LocalTransformState(Transform t)
+            {
+                localPosition = t.localPosition;
+                localRotation = t.localRotation;
+                localScale = t.localScale;
+            }
+
+            public void ApplyTo(Transform t, float duration = 1f, Ease ease = Ease.OutQuad)
+            {
+                if (t == null) return;
+                t.DOKill();
+                t.DOLocalMove(localPosition, duration).SetEase(ease);
+                t.DOLocalRotateQuaternion(localRotation, duration).SetEase(ease);
+                t.DOScale(localScale, duration).SetEase(ease);
             }
         }
     }

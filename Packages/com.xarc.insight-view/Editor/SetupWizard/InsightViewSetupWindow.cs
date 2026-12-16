@@ -48,6 +48,40 @@ namespace Xarc.InsightView.Editor
         private Toggle ghostSlotsToggle;
         private Toggle snapBackToggle;
         private FloatField snapDistanceField;
+        private Toggle outwardLabelsToggle;
+        private Toggle adaptiveLabelsToggle;
+        private Toggle audioFeedbackToggle;
+        private Toggle ttsFallbackToggle;
+        private Toggle palmUpMenuToggle;
+        private Toggle bomDrawerToggle;
+        private Toggle turntableDefaultToggle;
+        private Toggle pinchZoomToggle;
+        private FloatField minZoomField;
+        private FloatField maxZoomField;
+        private Toggle sectionCutToggle;
+
+        // Page 3 tools & preview
+        private InsightViewModelPreview modelPreview;
+        private string partSearchQuery = string.Empty;
+        private PartFilterMode partFilterMode = PartFilterMode.All;
+        private ScannedPartEntry focusedPartEntry;
+        private Label selectionCountLabel;
+        private Label selectedPartSopTitle;
+        private TextField sopDescField;
+        private EnumField sopCautionLevelField;
+        private TextField sopCautionTextField;
+        private ObjectField sopAudioField;
+        private Toggle sopTtsToggle;
+        private Toggle sopGroupedToggle;
+        private FloatField smallPartThresholdField;
+
+        private enum PartFilterMode
+        {
+            All,
+            MeshesOnly,
+            FastenersSmall,
+            MovingOnly
+        }
         private Label scanSummaryLabel;
         private Label modeHintLabel;
         private Label statusLabel;
@@ -97,6 +131,18 @@ namespace Xarc.InsightView.Editor
                 RebuildPartsTable();
 
             RefreshStepUI();
+        }
+
+        private void OnDisable()
+        {
+            modelPreview?.Dispose();
+            modelPreview = null;
+        }
+
+        private void OnDestroy()
+        {
+            modelPreview?.Dispose();
+            modelPreview = null;
         }
 
         private void BindElements(VisualElement root)
@@ -237,12 +283,123 @@ namespace Xarc.InsightView.Editor
 
         private void SetupPage3(VisualElement root)
         {
+            modelPreview ??= new InsightViewModelPreview();
+            if (data.modelAsset != null)
+                modelPreview.SetModel(data.modelAsset);
+
+            var previewBox = root.Q<VisualElement>("model-preview-container");
+            previewBox.Clear();
+            var imguiPreview = new IMGUIContainer(() =>
+            {
+                var r = previewBox.contentRect;
+                if (r.width > 8f && r.height > 8f)
+                    modelPreview.DrawPreview(new Rect(0f, 0f, r.width, r.height));
+            });
+            imguiPreview.style.flexGrow = 1;
+            previewBox.Add(imguiPreview);
+
+            selectionCountLabel = root.Q<Label>("selection-count-label");
+            selectedPartSopTitle = root.Q<Label>("selected-part-sop-title");
+            sopDescField = root.Q<TextField>("sop-desc-field");
+            sopCautionLevelField = root.Q<EnumField>("sop-caution-level-field");
+            sopCautionTextField = root.Q<TextField>("sop-caution-text-field");
+            sopAudioField = root.Q<ObjectField>("sop-audio-field");
+            sopTtsToggle = root.Q<Toggle>("sop-tts-toggle");
+            sopGroupedToggle = root.Q<Toggle>("sop-grouped-toggle");
+
+            sopCautionLevelField.Init(PartCautionLevel.None);
+            sopAudioField.objectType = typeof(AudioClip);
+            sopAudioField.allowSceneObjects = false;
+
+            sopDescField.RegisterValueChangedCallback(evt =>
+            {
+                if (focusedPartEntry != null) focusedPartEntry.description = evt.newValue;
+            });
+            sopCautionLevelField.RegisterValueChangedCallback(evt =>
+            {
+                if (focusedPartEntry != null) focusedPartEntry.cautionLevel = (PartCautionLevel)evt.newValue;
+            });
+            sopCautionTextField.RegisterValueChangedCallback(evt =>
+            {
+                if (focusedPartEntry != null) focusedPartEntry.cautionText = evt.newValue;
+            });
+            sopAudioField.RegisterValueChangedCallback(evt =>
+            {
+                if (focusedPartEntry != null) focusedPartEntry.audioClip = evt.newValue as AudioClip;
+            });
+            sopTtsToggle.RegisterValueChangedCallback(evt =>
+            {
+                if (focusedPartEntry != null) focusedPartEntry.useTtsFallback = evt.newValue;
+            });
+            sopGroupedToggle.RegisterValueChangedCallback(evt =>
+            {
+                if (focusedPartEntry != null && !focusedPartEntry.isRoot)
+                {
+                    focusedPartEntry.isGroupedDetail = evt.newValue;
+                    if (focusedPartEntry.isGroupedDetail)
+                        focusedPartEntry.direction = PartExplosionDirection.Stay;
+                    RebuildPartsTable();
+                }
+            });
+
+            var searchField = root.Q<TextField>("part-search-field");
+            searchField.value = partSearchQuery;
+            searchField.RegisterValueChangedCallback(evt =>
+            {
+                partSearchQuery = evt.newValue ?? string.Empty;
+                RebuildPartsTable();
+            });
+
+            var filterSlot = root.Q<VisualElement>("part-filter-mode-slot");
+            filterSlot.Clear();
+            var filterPopup = new EnumField(partFilterMode);
+            filterPopup.RegisterValueChangedCallback(evt =>
+            {
+                partFilterMode = (PartFilterMode)evt.newValue;
+                RebuildPartsTable();
+            });
+            filterSlot.Add(filterPopup);
+
+            smallPartThresholdField = root.Q<FloatField>("small-part-threshold-field");
+            smallPartThresholdField.value = data.smallPartThresholdRatio;
+            smallPartThresholdField.RegisterValueChangedCallback(evt =>
+            {
+                var clamped = Mathf.Clamp(evt.newValue, 0.005f, 0.45f);
+                data.smallPartThresholdRatio = clamped;
+                if (!Mathf.Approximately(clamped, evt.newValue))
+                    smallPartThresholdField.SetValueWithoutNotify(clamped);
+            });
+
+            var bulkDirSlot = root.Q<VisualElement>("bulk-dir-slot");
+            bulkDirSlot.Clear();
+            var bulkDirField = new EnumField(PartExplosionDirection.Up);
+            bulkDirSlot.Add(bulkDirField);
+
+            var bulkStageField = root.Q<IntegerField>("bulk-stage-field");
+            bulkStageField.value = 1;
+
+            root.Q<Button>("auto-assign-dir-btn").clicked += () =>
+            {
+                var assigned = InsightViewAutoClassifier.AutoAssignDirections(data.modelAsset, data.scannedParts);
+                RebuildPartsTable();
+                RefreshPreviewSelection();
+                statusLabel.text = $"Auto-assigned explosion directions for {assigned} part(s).";
+            };
+
+            root.Q<Button>("auto-group-small-btn").clicked += () =>
+            {
+                var grouped = InsightViewAutoClassifier.AutoGroupSmallParts(data.scannedParts, data.smallPartThresholdRatio);
+                RebuildPartsTable();
+                RefreshPreviewSelection();
+                statusLabel.text = $"Auto-grouped {grouped} small/fastener part(s).";
+            };
+
             root.Q<Button>("fill-display-names-btn").clicked += () =>
             {
                 for (var i = 0; i < data.scannedParts.Count; i++)
                 {
                     var entry = data.scannedParts[i];
-                    if (string.IsNullOrWhiteSpace(entry.displayName))
+                    if (!entry.isGroupedDetail && string.IsNullOrWhiteSpace(entry.displayName))
                         entry.displayName = entry.editedName;
                 }
                 RebuildPartsTable();
@@ -257,6 +414,64 @@ namespace Xarc.InsightView.Editor
                 }
                 RebuildPartsTable();
             };
+
+            root.Q<Button>("select-all-visible-btn").clicked += () =>
+            {
+                foreach (var entry in GetFilteredScannedParts())
+                {
+                    if (!entry.isRoot)
+                        entry.isSelected = true;
+                }
+                RebuildPartsTable();
+            };
+
+            root.Q<Button>("clear-selection-btn").clicked += () =>
+            {
+                for (var i = 0; i < data.scannedParts.Count; i++)
+                    data.scannedParts[i].isSelected = false;
+                RebuildPartsTable();
+            };
+
+            root.Q<Button>("bulk-apply-dir-btn").clicked += () =>
+            {
+                var targetDir = (PartExplosionDirection)bulkDirField.value;
+                for (var i = 0; i < data.scannedParts.Count; i++)
+                {
+                    var e = data.scannedParts[i];
+                    if (e.isSelected && !e.isRoot && !e.isGroupedDetail)
+                        e.direction = targetDir;
+                }
+                RebuildPartsTable();
+                RefreshPreviewSelection();
+            };
+
+            root.Q<Button>("bulk-apply-stage-btn").clicked += () =>
+            {
+                var targetStage = Mathf.Max(1, bulkStageField.value);
+                for (var i = 0; i < data.scannedParts.Count; i++)
+                {
+                    var e = data.scannedParts[i];
+                    if (e.isSelected && !e.isRoot)
+                        e.stage = targetStage;
+                }
+                RebuildPartsTable();
+            };
+
+            root.Q<Button>("bulk-toggle-grouped-btn").clicked += () =>
+            {
+                for (var i = 0; i < data.scannedParts.Count; i++)
+                {
+                    var e = data.scannedParts[i];
+                    if (e.isSelected && !e.isRoot)
+                    {
+                        e.isGroupedDetail = !e.isGroupedDetail;
+                        if (e.isGroupedDetail) e.direction = PartExplosionDirection.Stay;
+                    }
+                }
+                RebuildPartsTable();
+            };
+
+            SyncSopDetailInspector();
         }
 
         private void SetupPage4(VisualElement root)
@@ -281,6 +496,14 @@ namespace Xarc.InsightView.Editor
             showLabelsToggle = root.Q<Toggle>("show-labels-toggle");
             showLabelsToggle.value = data.showLabelsAtStart;
             showLabelsToggle.RegisterValueChangedCallback(evt => data.showLabelsAtStart = evt.newValue);
+
+            outwardLabelsToggle = root.Q<Toggle>("outward-labels-toggle");
+            outwardLabelsToggle.value = data.useOutwardLabels;
+            outwardLabelsToggle.RegisterValueChangedCallback(evt => data.useOutwardLabels = evt.newValue);
+
+            adaptiveLabelsToggle = root.Q<Toggle>("adaptive-labels-toggle");
+            adaptiveLabelsToggle.value = data.enableDistanceAdaptiveLabels;
+            adaptiveLabelsToggle.RegisterValueChangedCallback(evt => data.enableDistanceAdaptiveLabels = evt.newValue);
 
             attachPartScriptsToggle = root.Q<Toggle>("attach-part-scripts-toggle");
             attachPartScriptsToggle.value = data.attachPerPartScripts;
@@ -313,6 +536,62 @@ namespace Xarc.InsightView.Editor
                 data.enableSnapBack = evt.newValue;
                 snapDistanceField.SetEnabled(evt.newValue);
             });
+
+            audioFeedbackToggle = root.Q<Toggle>("audio-feedback-toggle");
+            audioFeedbackToggle.value = data.enableAudioFeedback;
+            audioFeedbackToggle.RegisterValueChangedCallback(evt => data.enableAudioFeedback = evt.newValue);
+
+            ttsFallbackToggle = root.Q<Toggle>("tts-fallback-toggle");
+            ttsFallbackToggle.value = data.enableTtsFallback;
+            ttsFallbackToggle.RegisterValueChangedCallback(evt => data.enableTtsFallback = evt.newValue);
+
+            palmUpMenuToggle = root.Q<Toggle>("palm-up-menu-toggle");
+            palmUpMenuToggle.value = data.enablePalmUpMenuAutoHide;
+            palmUpMenuToggle.RegisterValueChangedCallback(evt => data.enablePalmUpMenuAutoHide = evt.newValue);
+
+            bomDrawerToggle = root.Q<Toggle>("bom-drawer-toggle");
+            bomDrawerToggle.value = data.enableBomDrawer;
+            bomDrawerToggle.RegisterValueChangedCallback(evt => data.enableBomDrawer = evt.newValue);
+
+            turntableDefaultToggle = root.Q<Toggle>("turntable-default-toggle");
+            turntableDefaultToggle.value = data.enableTurntableByDefault;
+            turntableDefaultToggle.RegisterValueChangedCallback(evt => data.enableTurntableByDefault = evt.newValue);
+
+            pinchZoomToggle = root.Q<Toggle>("pinch-zoom-toggle");
+            pinchZoomToggle.value = data.enableTwoHandPinchZoom;
+
+            minZoomField = root.Q<FloatField>("min-zoom-field");
+            minZoomField.value = data.minZoomScale;
+            minZoomField.SetEnabled(data.enableTwoHandPinchZoom);
+            minZoomField.RegisterValueChangedCallback(evt =>
+            {
+                var clamped = Mathf.Clamp(evt.newValue, 0.1f, 1f);
+                data.minZoomScale = clamped;
+                if (!Mathf.Approximately(clamped, evt.newValue))
+                    minZoomField.SetValueWithoutNotify(clamped);
+            });
+
+            maxZoomField = root.Q<FloatField>("max-zoom-field");
+            maxZoomField.value = data.maxZoomScale;
+            maxZoomField.SetEnabled(data.enableTwoHandPinchZoom);
+            maxZoomField.RegisterValueChangedCallback(evt =>
+            {
+                var clamped = Mathf.Clamp(evt.newValue, 1f, 8f);
+                data.maxZoomScale = clamped;
+                if (!Mathf.Approximately(clamped, evt.newValue))
+                    maxZoomField.SetValueWithoutNotify(clamped);
+            });
+
+            pinchZoomToggle.RegisterValueChangedCallback(evt =>
+            {
+                data.enableTwoHandPinchZoom = evt.newValue;
+                minZoomField.SetEnabled(evt.newValue);
+                maxZoomField.SetEnabled(evt.newValue);
+            });
+
+            sectionCutToggle = root.Q<Toggle>("section-cut-toggle");
+            sectionCutToggle.value = data.enableSectionCutTool;
+            sectionCutToggle.RegisterValueChangedCallback(evt => data.enableSectionCutTool = evt.newValue);
 
             root.Q<Button>("load-preset-btn").clicked += HandleLoadPreset;
             root.Q<Button>("save-preset-btn").clicked += HandleSavePreset;
@@ -558,6 +837,8 @@ namespace Xarc.InsightView.Editor
             if (easePopup != null) easePopup.SetValueWithoutNotify(data.easeType);
             if (durationField != null) durationField.SetValueWithoutNotify(data.animationDuration);
             if (showLabelsToggle != null) showLabelsToggle.SetValueWithoutNotify(data.showLabelsAtStart);
+            if (outwardLabelsToggle != null) outwardLabelsToggle.SetValueWithoutNotify(data.useOutwardLabels);
+            if (adaptiveLabelsToggle != null) adaptiveLabelsToggle.SetValueWithoutNotify(data.enableDistanceAdaptiveLabels);
             if (attachPartScriptsToggle != null) attachPartScriptsToggle.SetValueWithoutNotify(data.attachPerPartScripts);
             if (highlightToggle != null) highlightToggle.SetValueWithoutNotify(data.enablePartHighlighting);
             if (ghostSlotsToggle != null) ghostSlotsToggle.SetValueWithoutNotify(data.enableGhostSlots);
@@ -567,6 +848,24 @@ namespace Xarc.InsightView.Editor
                 snapDistanceField.SetValueWithoutNotify(data.snapDistanceThreshold);
                 snapDistanceField.SetEnabled(data.enableSnapBack);
             }
+            if (audioFeedbackToggle != null) audioFeedbackToggle.SetValueWithoutNotify(data.enableAudioFeedback);
+            if (ttsFallbackToggle != null) ttsFallbackToggle.SetValueWithoutNotify(data.enableTtsFallback);
+            if (palmUpMenuToggle != null) palmUpMenuToggle.SetValueWithoutNotify(data.enablePalmUpMenuAutoHide);
+            if (bomDrawerToggle != null) bomDrawerToggle.SetValueWithoutNotify(data.enableBomDrawer);
+            if (turntableDefaultToggle != null) turntableDefaultToggle.SetValueWithoutNotify(data.enableTurntableByDefault);
+            if (pinchZoomToggle != null) pinchZoomToggle.SetValueWithoutNotify(data.enableTwoHandPinchZoom);
+            if (minZoomField != null)
+            {
+                minZoomField.SetValueWithoutNotify(data.minZoomScale);
+                minZoomField.SetEnabled(data.enableTwoHandPinchZoom);
+            }
+            if (maxZoomField != null)
+            {
+                maxZoomField.SetValueWithoutNotify(data.maxZoomScale);
+                maxZoomField.SetEnabled(data.enableTwoHandPinchZoom);
+            }
+            if (sectionCutToggle != null) sectionCutToggle.SetValueWithoutNotify(data.enableSectionCutTool);
+            if (smallPartThresholdField != null) smallPartThresholdField.SetValueWithoutNotify(data.smallPartThresholdRatio);
 
             UpdateModeHintAndStudioVisibility();
             RefreshReadinessChecklist();
@@ -657,45 +956,177 @@ namespace Xarc.InsightView.Editor
 
             data.scannedParts = InsightViewModelScanner.ScanModel(data.modelAsset);
             data.isEngineInitialized = data.scannedParts.Count > 0;
+            focusedPartEntry = data.scannedParts.Count > 0 ? data.scannedParts[0] : null;
+            modelPreview?.SetModel(data.modelAsset);
             RebuildPartsTable();
+            RefreshPreviewSelection();
             UpdateScanSummary();
             RefreshNavigationState();
+        }
+
+        private List<ScannedPartEntry> GetFilteredScannedParts()
+        {
+            var filtered = new List<ScannedPartEntry>();
+            if (data.scannedParts == null) return filtered;
+
+            var query = partSearchQuery?.Trim() ?? string.Empty;
+            for (var i = 0; i < data.scannedParts.Count; i++)
+            {
+                var entry = data.scannedParts[i];
+                if (entry == null) continue;
+
+                var matchesFilter = partFilterMode switch
+                {
+                    PartFilterMode.MeshesOnly => entry.isRoot || entry.hasRenderer,
+                    PartFilterMode.FastenersSmall => entry.isGroupedDetail || (entry.hasRenderer && entry.boundsDiagonalRatio > 0f && entry.boundsDiagonalRatio <= data.smallPartThresholdRatio),
+                    PartFilterMode.MovingOnly => !entry.isRoot && !entry.isGroupedDetail && entry.direction != PartExplosionDirection.Stay,
+                    _ => true
+                };
+
+                if (!matchesFilter) continue;
+
+                if (!string.IsNullOrEmpty(query))
+                {
+                    var matchOrig = !string.IsNullOrEmpty(entry.originalName) && entry.originalName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var matchEdit = !string.IsNullOrEmpty(entry.editedName) && entry.editedName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var matchDisp = !string.IsNullOrEmpty(entry.displayName) && entry.displayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var matchStage = entry.stage.ToString() == query;
+                    if (!matchOrig && !matchEdit && !matchDisp && !matchStage)
+                        continue;
+                }
+
+                filtered.Add(entry);
+            }
+
+            return filtered;
+        }
+
+        private void FocusPartEntry(ScannedPartEntry entry)
+        {
+            focusedPartEntry = entry;
+            SyncSopDetailInspector();
+            RefreshPreviewSelection();
+
+            for (var i = 0; i < partsTableBody.childCount; i++)
+            {
+                var row = partsTableBody[i];
+                row.EnableInClassList("table-row--selected", ReferenceEquals(row.userData, entry));
+            }
+        }
+
+        private void RefreshPreviewSelection()
+        {
+            if (modelPreview == null) return;
+            if (data.modelAsset != null)
+                modelPreview.SetModel(data.modelAsset);
+
+            if (focusedPartEntry != null)
+                modelPreview.SetSelection(focusedPartEntry.relativePath, focusedPartEntry.direction);
+            else
+                modelPreview.SetSelection(string.Empty, PartExplosionDirection.Stay);
+        }
+
+        private void SyncSopDetailInspector()
+        {
+            if (selectedPartSopTitle == null || sopDescField == null) return;
+
+            var hasTarget = focusedPartEntry != null && !focusedPartEntry.isRoot;
+            selectedPartSopTitle.text = focusedPartEntry == null
+                ? "Click a part row to inspect & edit SOP notes"
+                : (focusedPartEntry.isRoot ? $"[Root] {focusedPartEntry.editedName} (no per-part SOP)" : $"SOP Notes: {focusedPartEntry.editedName}");
+
+            sopDescField.SetEnabled(hasTarget);
+            sopCautionLevelField.SetEnabled(hasTarget);
+            sopCautionTextField.SetEnabled(hasTarget);
+            sopAudioField.SetEnabled(hasTarget);
+            sopTtsToggle.SetEnabled(hasTarget);
+            sopGroupedToggle.SetEnabled(hasTarget);
+
+            if (focusedPartEntry == null) return;
+
+            sopDescField.SetValueWithoutNotify(focusedPartEntry.description ?? string.Empty);
+            sopCautionLevelField.SetValueWithoutNotify(focusedPartEntry.cautionLevel);
+            sopCautionTextField.SetValueWithoutNotify(focusedPartEntry.cautionText ?? string.Empty);
+            sopAudioField.SetValueWithoutNotify(focusedPartEntry.audioClip);
+            sopTtsToggle.SetValueWithoutNotify(focusedPartEntry.useTtsFallback);
+            sopGroupedToggle.SetValueWithoutNotify(focusedPartEntry.isGroupedDetail);
         }
 
         private void RebuildPartsTable()
         {
             partsTableBody.Clear();
 
+            var selectedCount = 0;
             for (var i = 0; i < data.scannedParts.Count; i++)
             {
-                var entry = data.scannedParts[i];
+                if (data.scannedParts[i].isSelected)
+                    selectedCount++;
+            }
+            if (selectionCountLabel != null)
+                selectionCountLabel.text = $"{selectedCount} selected";
+
+            var visibleEntries = GetFilteredScannedParts();
+            for (var i = 0; i < visibleEntries.Count; i++)
+            {
+                var entry = visibleEntries[i];
                 var row = new VisualElement();
+                row.userData = entry;
                 row.AddToClassList("table-row");
                 if (entry.isRoot)
                     row.AddToClassList("table-row--root");
+                if (entry.isGroupedDetail)
+                    row.AddToClassList("table-row--grouped");
+                if (ReferenceEquals(entry, focusedPartEntry))
+                    row.AddToClassList("table-row--selected");
 
-                var indent = new string(' ', entry.depth * 3);
-                var prefix = entry.isRoot ? "[Root] " : $"{indent}↳ ";
-                var origLabel = new Label($"{prefix}{entry.originalName}");
+                row.RegisterCallback<MouseDownEvent>(_ => FocusPartEntry(entry));
+
+                var selToggle = new Toggle { value = entry.isSelected };
+                selToggle.AddToClassList("col-sel");
+                selToggle.SetEnabled(!entry.isRoot);
+                selToggle.RegisterValueChangedCallback(evt =>
+                {
+                    entry.isSelected = evt.newValue;
+                    var cnt = 0;
+                    for (var k = 0; k < data.scannedParts.Count; k++)
+                    {
+                        if (data.scannedParts[k].isSelected) cnt++;
+                    }
+                    if (selectionCountLabel != null) selectionCountLabel.text = $"{cnt} selected";
+                });
+
+                var indent = new string(' ', entry.depth * 2);
+                var badge = entry.isRoot ? "[Root] " : (entry.isGroupedDetail ? $"{indent}[Grp] " : $"{indent}↳ ");
+                var origLabel = new Label($"{badge}{entry.originalName}");
                 origLabel.AddToClassList("col-orig");
                 origLabel.tooltip = string.IsNullOrEmpty(entry.relativePath) ? entry.originalName : entry.relativePath;
 
                 var editField = new TextField { value = entry.editedName };
                 editField.AddToClassList("col-edit");
-                editField.RegisterValueChangedCallback(evt => entry.editedName = evt.newValue);
+                editField.RegisterValueChangedCallback(evt =>
+                {
+                    entry.editedName = evt.newValue;
+                    if (ReferenceEquals(entry, focusedPartEntry))
+                        SyncSopDetailInspector();
+                });
 
                 var displayField = new TextField { value = entry.displayName };
                 displayField.AddToClassList("col-display");
+                displayField.SetEnabled(!entry.isGroupedDetail);
                 displayField.RegisterValueChangedCallback(evt => entry.displayName = evt.newValue);
 
                 var dirField = new EnumField(entry.direction);
                 dirField.AddToClassList("col-dir");
-                dirField.SetEnabled(!entry.isRoot);
-                dirField.RegisterValueChangedCallback(evt => entry.direction = (PartExplosionDirection)evt.newValue);
+                dirField.SetEnabled(!entry.isRoot && !entry.isGroupedDetail);
+                dirField.RegisterValueChangedCallback(evt =>
+                {
+                    entry.direction = (PartExplosionDirection)evt.newValue;
+                    FocusPartEntry(entry);
+                });
 
                 var stageField = new IntegerField { value = Mathf.Max(1, entry.stage) };
                 stageField.AddToClassList("col-stage");
-                stageField.SetEnabled(!entry.isRoot);
+                stageField.SetEnabled(!entry.isRoot && !entry.isGroupedDetail);
                 stageField.RegisterValueChangedCallback(evt =>
                 {
                     var clamped = Mathf.Max(1, evt.newValue);
@@ -704,6 +1135,7 @@ namespace Xarc.InsightView.Editor
                         stageField.SetValueWithoutNotify(clamped);
                 });
 
+                row.Add(selToggle);
                 row.Add(origLabel);
                 row.Add(editField);
                 row.Add(displayField);
@@ -740,8 +1172,14 @@ namespace Xarc.InsightView.Editor
         private void GoToPage(int targetPage)
         {
             currentPage = Mathf.Clamp(targetPage, 0, pages.Length - 1);
-            if (currentPage == 2 && partsTableBody.childCount == 0 && data.scannedParts.Count > 0)
-                RebuildPartsTable();
+            if (currentPage == 2)
+            {
+                if (data.modelAsset != null)
+                    modelPreview?.SetModel(data.modelAsset);
+                if (partsTableBody.childCount == 0 && data.scannedParts.Count > 0)
+                    RebuildPartsTable();
+                RefreshPreviewSelection();
+            }
 
             RefreshPrerequisiteWarnings();
             RefreshReadinessChecklist();

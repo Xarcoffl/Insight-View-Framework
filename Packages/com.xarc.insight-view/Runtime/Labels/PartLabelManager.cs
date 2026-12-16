@@ -15,19 +15,31 @@ namespace Xarc.InsightView
         [SerializeField] private ExplodedObjectController controller;
         [SerializeField] private bool labelsVisible = true;
         [SerializeField] private float rootLabelOffset = 0.22f;
-        [SerializeField] private float partLabelOffset = 0.12f;
+        [SerializeField] private float partLabelOffset = 0.14f;
+        [SerializeField] private bool useOutwardPlacement = true;
+        [SerializeField] private bool distanceAdaptiveScale = true;
+        [SerializeField] private float minLabelSeparation = 0.15f;
 
         private readonly List<(Transform partTransform, PartLabelView view)> partLabels = new();
+        private readonly List<PartLabelView> activeViews = new();
+        private readonly List<Vector3> basePositions = new();
+        private readonly List<Vector3> separationOffsets = new();
         private PartLabelView rootLabel;
         private Transform labelsContainer;
 
         public bool LabelsVisible => labelsVisible;
         public event Action<bool> OnLabelsVisibilityChanged;
 
-        public void Configure(ExplodedObjectController targetController, bool startVisible = true)
+        public void Configure(
+            ExplodedObjectController targetController,
+            bool startVisible = true,
+            bool outwardPlacement = true,
+            bool adaptiveScale = true)
         {
             controller = targetController;
             labelsVisible = startVisible;
+            useOutwardPlacement = outwardPlacement;
+            distanceAdaptiveScale = adaptiveScale;
         }
 
         private void Awake()
@@ -75,26 +87,123 @@ namespace Xarc.InsightView
                     labelsContainer,
                     controller.RootObject.transform,
                     controller.rootDisplayName.Trim(),
-                    rootLabelOffset);
+                    rootLabelOffset,
+                    Vector3.up,
+                    null,
+                    PartCautionLevel.None,
+                    null,
+                    outwardPlacement: false,
+                    adaptiveScale: distanceAdaptiveScale,
+                    orientationRef: null);
             }
 
             partLabels.Clear();
             var configs = controller.PartConfigs;
             if (configs == null) return;
 
+            var rootTransform = controller.RootObject != null ? controller.RootObject.transform : null;
+            var rootBoundsCenter = GetHierarchyBoundsCenter(controller.RootObject);
+
             for (var i = 0; i < configs.Count; i++)
             {
                 var cfg = configs[i];
-                if (cfg == null || cfg.partTransform == null || string.IsNullOrWhiteSpace(cfg.displayName))
+                if (cfg == null || cfg.partTransform == null)
                     continue;
+
+                var hasTitle = !string.IsNullOrWhiteSpace(cfg.displayName);
+                var hasCaution = cfg.cautionLevel != PartCautionLevel.None || !string.IsNullOrWhiteSpace(cfg.cautionText);
+                if (!hasTitle && !hasCaution)
+                    continue;
+
+                var title = hasTitle ? cfg.displayName.Trim() : cfg.partTransform.name;
+                var localDir = cfg.direction != PartExplosionDirection.Stay
+                    ? cfg.direction.ToVector().normalized
+                    : ComputeOutwardFallbackDirection(cfg.partTransform, rootTransform, rootBoundsCenter);
 
                 var view = PartLabelView.Create(
                     labelsContainer,
                     cfg.partTransform,
-                    cfg.displayName.Trim(),
-                    partLabelOffset);
+                    title,
+                    partLabelOffset,
+                    localDir,
+                    cfg.description,
+                    cfg.cautionLevel,
+                    cfg.cautionText,
+                    useOutwardPlacement,
+                    distanceAdaptiveScale,
+                    rootTransform);
                 partLabels.Add((cfg.partTransform, view));
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (!useOutwardPlacement || !labelsVisible) return;
+
+            activeViews.Clear();
+            basePositions.Clear();
+            separationOffsets.Clear();
+
+            for (var i = 0; i < partLabels.Count; i++)
+            {
+                var view = partLabels[i].view;
+                if (view != null && view.IsVisible)
+                {
+                    activeViews.Add(view);
+                    basePositions.Add(view.ComputeBaseLabelPosition());
+                    separationOffsets.Add(Vector3.zero);
+                }
+            }
+
+            var count = activeViews.Count;
+            if (count <= 1) return;
+
+            var minSq = minLabelSeparation * minLabelSeparation;
+            for (var i = 0; i < count; i++)
+            {
+                for (var j = i + 1; j < count; j++)
+                {
+                    var diff = (basePositions[j] + separationOffsets[j]) - (basePositions[i] + separationOffsets[i]);
+                    var sq = diff.sqrMagnitude;
+                    if (sq >= minSq) continue;
+
+                    var dist = Mathf.Sqrt(Mathf.Max(0.00001f, sq));
+                    var pushDir = sq > 0.00001f ? (diff / dist) : new Vector3(0.4f, 0.9f, 0f).normalized;
+                    var push = (minLabelSeparation - dist) * 0.5f;
+                    separationOffsets[i] -= pushDir * push * 0.5f;
+                    separationOffsets[j] += pushDir * push + Vector3.up * (push * 0.35f);
+                }
+            }
+
+            for (var i = 0; i < count; i++)
+                activeViews[i].SetSeparationOffset(separationOffsets[i]);
+        }
+
+        private static Vector3 ComputeOutwardFallbackDirection(Transform part, Transform rootTransform, Vector3 rootBoundsCenter)
+        {
+            var partCenter = GetHierarchyBoundsCenter(part.gameObject);
+            var delta = partCenter - rootBoundsCenter;
+            if (delta.sqrMagnitude < 0.0004f)
+                return Vector3.up;
+
+            var worldDir = delta.normalized;
+            return rootTransform != null ? rootTransform.InverseTransformDirection(worldDir).normalized : worldDir;
+        }
+
+        private static Vector3 GetHierarchyBoundsCenter(GameObject target)
+        {
+            if (target == null) return Vector3.zero;
+            var renderers = target.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+                return target.transform.position;
+
+            var bounds = renderers[0].bounds;
+            for (var i = 1; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && !(renderers[i] is LineRenderer))
+                    bounds.Encapsulate(renderers[i].bounds);
+            }
+            return bounds.center;
         }
 
         public void SetLabelsVisible(bool visible)

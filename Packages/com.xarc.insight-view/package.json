@@ -1,6 +1,6 @@
 {
   "name": "com.xarc.insight-view",
-  "version": "1.0.0",
+  "version": "1.5.2",
   "displayName": "XARC Insight View",
   "description": "SDK-agnostic interactive 3D Exploded View framework for VR and MR with guided scene setup, world-space part callouts, and Meta XR support.",
   "unity": "6000.0",

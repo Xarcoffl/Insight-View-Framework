@@ -60,6 +60,7 @@ namespace Xarc.InsightView.MetaXR.Editor
             MakeAssemblyGrabbable(modelInstance, grabbableParts);
 
             var grabAdapter = managerGo.AddComponent<MetaGrabbablePartAdapter>();
+            managerGo.AddComponent<MetaAssemblyManipulationAdapter>();
             var inputProvider = managerGo.AddComponent<MetaMicrogestureInputProvider>();
             inputProvider.Configure(
                 rigCtx.RightHand,
@@ -91,6 +92,14 @@ namespace Xarc.InsightView.MetaXR.Editor
             if (canvasGo == null) return;
             QuickActionsAPI.AddRayCanvasInteraction(canvasGo, fixPointableCanvasModule: true);
             QuickActionsAPI.AddPokeCanvasInteraction(canvasGo, fixPointableCanvasModule: true);
+        }
+
+        public void MakeGrabbableObject(GameObject target)
+        {
+            if (target == null) return;
+            if (target.GetComponentInChildren<Collider>(true) == null)
+                target.AddComponent<BoxCollider>();
+            AddGrabAndTransformer(target);
         }
 
         public static MetaXRRigContext BuildRig(ExperienceMode experienceMode)

@@ -32,7 +32,6 @@ namespace Xarc.InsightView
         private Material sharedGhostMaterial;
 
         private Transform activePart;
-        private ExplodedObjectController.TransformState activeBaseline;
         private GameObject activeGhost;
 
         public bool EnableGhostSlots => enableGhostSlots;
@@ -89,9 +88,16 @@ namespace Xarc.InsightView
 
         private void Update()
         {
-            if (activePart == null || activeGhost == null) return;
+            if (activePart == null || activeGhost == null || controller == null) return;
 
-            var ready = enableSnapBack && IsWithinSnapThreshold(activePart, activeBaseline);
+            if (controller.TryGetBaselineWorldPose(activePart, out var worldPos, out var worldRot, out var worldScale))
+            {
+                activeGhost.transform.position = worldPos;
+                activeGhost.transform.rotation = worldRot;
+                activeGhost.transform.localScale = worldScale;
+            }
+
+            var ready = enableSnapBack && IsWithinSnapThreshold(activePart, worldPos, worldRot);
             SetGhostColor(ready ? ghostReadyColor : ghostIdleColor);
         }
 
@@ -104,52 +110,55 @@ namespace Xarc.InsightView
                 if (!enableGhostSlots) return;
                 if (controller.RootObject != null && target == controller.RootObject) return;
                 if (!controller.IsPartCurrentlyExploded(target.transform)) return;
-                if (!controller.TryGetBaselineState(target.transform, out var baseline)) return;
+                if (!controller.TryGetBaselineWorldPose(target.transform, out var worldPos, out var worldRot, out var worldScale))
+                    return;
 
-                ShowGhostForPart(target.transform, baseline);
+                ShowGhostForPart(target.transform, worldPos, worldRot, worldScale);
             }
             else if (eventType == PartInteractionEventType.GrabEnd)
             {
                 if (activePart == null || target.transform != activePart) return;
 
                 var part = activePart;
-                var baseline = activeBaseline;
-                var shouldSnap = enableSnapBack && IsWithinSnapThreshold(part, baseline);
+                controller.TryGetBaselineWorldPose(part, out var worldPos, out var worldRot, out _);
+                var shouldSnap = enableSnapBack && IsWithinSnapThreshold(part, worldPos, worldRot);
 
                 HideActiveGhost();
 
                 if (shouldSnap)
-                    SnapPartToBaseline(part, baseline);
+                    SnapPartToBaseline(part);
             }
         }
 
-        private bool IsWithinSnapThreshold(Transform part, ExplodedObjectController.TransformState baseline)
+        private bool IsWithinSnapThreshold(Transform part, Vector3 baselineWorldPos, Quaternion baselineWorldRot)
         {
             if (part == null) return false;
-            var dist = Vector3.Distance(part.position, baseline.position);
-            if (dist > snapDistanceThreshold) return false;
+            var scaleRatio = controller != null ? Mathf.Clamp(controller.CurrentRootScaleRatio, 0.5f, 2f) : 1f;
+            var effectiveThreshold = snapDistanceThreshold * scaleRatio;
 
-            var angle = Quaternion.Angle(part.rotation, baseline.rotation);
+            var dist = Vector3.Distance(part.position, baselineWorldPos);
+            if (dist > effectiveThreshold) return false;
+
+            var angle = Quaternion.Angle(part.rotation, baselineWorldRot);
             return angle <= snapAngleThreshold;
         }
 
-        private void ShowGhostForPart(Transform part, ExplodedObjectController.TransformState baseline)
+        private void ShowGhostForPart(Transform part, Vector3 worldPos, Quaternion worldRot, Vector3 worldScale)
         {
             HideActiveGhost();
 
             var ghost = GetOrCreateGhost(part);
             if (ghost == null) return;
 
-            ghost.transform.position = baseline.position;
-            ghost.transform.rotation = baseline.rotation;
-            ghost.transform.localScale = part.lossyScale;
+            ghost.transform.position = worldPos;
+            ghost.transform.rotation = worldRot;
+            ghost.transform.localScale = worldScale;
             ghost.SetActive(true);
 
             activePart = part;
-            activeBaseline = baseline;
             activeGhost = ghost;
 
-            SetGhostColor(enableSnapBack && IsWithinSnapThreshold(part, baseline) ? ghostReadyColor : ghostIdleColor);
+            SetGhostColor(enableSnapBack && IsWithinSnapThreshold(part, worldPos, worldRot) ? ghostReadyColor : ghostIdleColor);
         }
 
         private void HideActiveGhost()
@@ -161,17 +170,24 @@ namespace Xarc.InsightView
             activeGhost = null;
         }
 
-        private void SnapPartToBaseline(Transform part, ExplodedObjectController.TransformState baseline)
+        private void SnapPartToBaseline(Transform part)
         {
-            if (part == null) return;
+            if (part == null || controller == null) return;
+
+            controller.TryGetBaselineWorldPose(part, out var worldPos, out var worldRot, out _);
+            var parent = part.parent;
+            var localPos = parent != null ? parent.InverseTransformPoint(worldPos) : worldPos;
+            var localRot = parent != null ? Quaternion.Inverse(parent.rotation) * worldRot : worldRot;
 
             part.DOKill();
-            part.DOMove(baseline.position, snapTweenDuration).SetEase(Ease.OutBack);
-            part.DORotateQuaternion(baseline.rotation, snapTweenDuration).SetEase(Ease.OutQuad);
-            part.DOScale(baseline.scale, snapTweenDuration).SetEase(Ease.OutQuad);
+            part.DOLocalMove(localPos, snapTweenDuration).SetEase(Ease.OutBack);
+            part.DOLocalRotateQuaternion(localRot, snapTweenDuration).SetEase(Ease.OutQuad);
+
+            if (controller.TryGetBaselineState(part, out var baselineState))
+                part.DOScale(baselineState.scale, snapTweenDuration).SetEase(Ease.OutQuad);
 
             highlightHandler?.TriggerSnapPulse(part);
-            controller?.NotifyPartSnappedBack(part);
+            controller.NotifyPartSnappedBack(part);
         }
 
         private GameObject GetOrCreateGhost(Transform part)

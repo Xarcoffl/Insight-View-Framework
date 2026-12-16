@@ -305,30 +305,148 @@
     background-color: #1B293D;
 }
 
+.col-sel {
+    width: 22px;
+    margin-right: 4px;
+}
+
 .col-orig {
-    width: 24%;
+    width: 23%;
     font-size: 11px;
     color: #C7D0DC;
     overflow: hidden;
 }
 
 .col-edit {
-    width: 23%;
-    margin-right: 8px;
+    width: 21%;
+    margin-right: 6px;
 }
 
 .col-display {
-    width: 25%;
-    margin-right: 8px;
+    width: 23%;
+    margin-right: 6px;
 }
 
 .col-dir {
-    width: 16%;
-    margin-right: 8px;
+    width: 17%;
+    margin-right: 6px;
 }
 
 .col-stage {
     width: 10%;
+}
+
+.table-row--selected {
+    background-color: #1D3557;
+}
+
+.table-row--grouped {
+    opacity: 0.65;
+}
+
+.filter-toolbar {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+    background-color: #141820;
+    padding: 6px 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: #2B313D;
+}
+
+.bulk-toolbar {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+    background-color: #181D26;
+    padding: 5px 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: #2B313D;
+}
+
+.search-field {
+    flex-grow: 1;
+    margin-right: 8px;
+}
+
+.search-field > .unity-base-field__label {
+    min-width: 42px;
+    width: 42px;
+}
+
+.threshold-field {
+    width: 165px;
+    margin-left: 8px;
+    margin-right: 4px;
+}
+
+.threshold-field > .unity-base-field__label {
+    min-width: 100px;
+    width: 100px;
+}
+
+.compact-slot {
+    min-width: 115px;
+    margin-right: 4px;
+}
+
+.bulk-status-label {
+    font-size: 11px;
+    color: #9BA5B4;
+    margin-right: 10px;
+}
+
+.bulk-stage-field {
+    width: 105px;
+    margin-left: 10px;
+}
+
+.bulk-stage-field > .unity-base-field__label {
+    min-width: 42px;
+    width: 42px;
+}
+
+.wizard-field > .unity-base-field__label {
+    min-width: 280px;
+}
+
+.page3-split {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.page3-left {
+    width: 63%;
+    margin-right: 10px;
+}
+
+.page3-right {
+    width: 36%;
+    background-color: #181C24;
+    border-width: 1px;
+    border-color: #2E3543;
+    border-radius: 6px;
+    padding: 10px;
+}
+
+.preview-box {
+    height: 220px;
+    background-color: #111419;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: #2A313E;
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+.sop-detail-card {
+    background-color: #141820;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: #2A313E;
+    padding: 8px 10px;
 }
 
 .wizard-footer {

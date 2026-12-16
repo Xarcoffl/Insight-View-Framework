@@ -17,6 +17,14 @@ namespace Xarc.InsightView.Editor
         public int stage = 1;
         public bool isRoot;
         public bool hasRenderer;
+        public float boundsDiagonalRatio;
+        public string description;
+        public PartCautionLevel cautionLevel = PartCautionLevel.None;
+        public string cautionText;
+        public AudioClip audioClip;
+        public bool useTtsFallback = true;
+        public bool isGroupedDetail;
+        [NonSerialized] public bool isSelected;
     }
 
     [Serializable]
@@ -44,6 +52,22 @@ namespace Xarc.InsightView.Editor
         public bool enableGhostSlots = true;
         public bool enableSnapBack = true;
         public float snapDistanceThreshold = 0.12f;
+
+        // Labels, Menu Ergonomics & Inspection Tools
+        public bool useOutwardLabels = true;
+        public bool enableDistanceAdaptiveLabels = true;
+        public bool enablePinchMenuGrab = true;
+        public bool enablePalmUpMenuAutoHide;
+        public bool enableBomDrawer = true;
+        public bool enableAudioFeedback = true;
+        public bool enableTtsFallback = true;
+        public bool enableTurntableByDefault = true;
+        public bool enableTwoHandPinchZoom = true;
+        public float minZoomScale = 0.25f;
+        public float maxZoomScale = 4.0f;
+        public bool enableSectionCutTool = true;
+        public float smallPartThresholdRatio = 0.08f;
+
         public string explodeGesture = "SwipeLeft";
         public string implodeGesture = "SwipeRight";
         public string restoreBaselineGesture = "ThumbTap";

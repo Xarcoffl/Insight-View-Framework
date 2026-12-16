@@ -11,6 +11,12 @@ namespace Xarc.InsightView.Editor
         private SerializedProperty displayNameProp;
         private SerializedProperty directionProp;
         private SerializedProperty stageProp;
+        private SerializedProperty descriptionProp;
+        private SerializedProperty cautionLevelProp;
+        private SerializedProperty cautionTextProp;
+        private SerializedProperty audioClipProp;
+        private SerializedProperty useTtsProp;
+        private SerializedProperty groupedDetailProp;
 
         private void OnEnable()
         {
@@ -19,6 +25,12 @@ namespace Xarc.InsightView.Editor
             displayNameProp = serializedObject.FindProperty("displayName");
             directionProp = serializedObject.FindProperty("direction");
             stageProp = serializedObject.FindProperty("stage");
+            descriptionProp = serializedObject.FindProperty("description");
+            cautionLevelProp = serializedObject.FindProperty("cautionLevel");
+            cautionTextProp = serializedObject.FindProperty("cautionText");
+            audioClipProp = serializedObject.FindProperty("audioClip");
+            useTtsProp = serializedObject.FindProperty("useTtsFallback");
+            groupedDetailProp = serializedObject.FindProperty("isGroupedDetail");
         }
 
         public override void OnInspectorGUI()
@@ -44,6 +56,14 @@ namespace Xarc.InsightView.Editor
             {
                 EditorGUILayout.PropertyField(directionProp, new GUIContent("Explosion Direction"));
                 EditorGUILayout.PropertyField(stageProp, new GUIContent("Explosion Stage", "Sequential explosion order (1 peels first, then 2, 3...)."));
+                EditorGUILayout.PropertyField(groupedDetailProp, new GUIContent("Grouped Detail / Fastener", "When enabled, rides with its parent without standalone grabbing or exploding."));
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.LabelField("SOP Metadata & Audio", EditorStyles.boldLabel);
+                EditorGUILayout.PropertyField(descriptionProp, new GUIContent("Description / Spec"));
+                EditorGUILayout.PropertyField(cautionLevelProp, new GUIContent("Caution Level"));
+                EditorGUILayout.PropertyField(cautionTextProp, new GUIContent("Caution Badge Text"));
+                EditorGUILayout.PropertyField(audioClipProp, new GUIContent("Audio Clip"));
+                EditorGUILayout.PropertyField(useTtsProp, new GUIContent("Use TTS Fallback"));
             }
             EditorGUILayout.PropertyField(controllerProp, new GUIContent("Controller"));
 
