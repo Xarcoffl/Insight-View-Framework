@@ -31,13 +31,13 @@ namespace Xarc.InsightView
 
         private class TtsInitListener : AndroidJavaProxy
         {
-            private readonly Action<int> onInit;
+            private readonly Action<int> initCallback;
             public TtsInitListener(Action<int> callback) : base("android.speech.tts.TextToSpeech$OnInitListener")
             {
-                onInit = callback;
+                initCallback = callback;
             }
 
-            public void onInit(int status) => onInit?.Invoke(status);
+            public void onInit(int status) => initCallback?.Invoke(status);
         }
 #endif
 
@@ -107,7 +107,7 @@ namespace Xarc.InsightView
             {
                 try
                 {
-                    androidTts.Call("stop");
+                    androidTts.Call<int>("stop");
                     androidTts.Call("shutdown");
                     androidTts.Dispose();
                 }
@@ -238,7 +238,8 @@ namespace Xarc.InsightView
             try
             {
                 // QUEUE_FLUSH = 0
-                androidTts.Call<int>("speak", text, 0, null, "InsightViewSOP");
+                using var paramsBundle = new AndroidJavaObject("android.os.Bundle");
+                androidTts.Call<int>("speak", text, 0, paramsBundle, "InsightViewSOP");
             }
             catch (Exception)
             {
