@@ -44,6 +44,10 @@ namespace Xarc.InsightView.Editor
         private FloatField durationField;
         private Toggle showLabelsToggle;
         private Toggle attachPartScriptsToggle;
+        private Toggle highlightToggle;
+        private Toggle ghostSlotsToggle;
+        private Toggle snapBackToggle;
+        private FloatField snapDistanceField;
         private Label scanSummaryLabel;
         private Label modeHintLabel;
         private Label statusLabel;
@@ -281,6 +285,34 @@ namespace Xarc.InsightView.Editor
             attachPartScriptsToggle = root.Q<Toggle>("attach-part-scripts-toggle");
             attachPartScriptsToggle.value = data.attachPerPartScripts;
             attachPartScriptsToggle.RegisterValueChangedCallback(evt => data.attachPerPartScripts = evt.newValue);
+
+            highlightToggle = root.Q<Toggle>("highlight-toggle");
+            highlightToggle.value = data.enablePartHighlighting;
+            highlightToggle.RegisterValueChangedCallback(evt => data.enablePartHighlighting = evt.newValue);
+
+            ghostSlotsToggle = root.Q<Toggle>("ghost-slots-toggle");
+            ghostSlotsToggle.value = data.enableGhostSlots;
+            ghostSlotsToggle.RegisterValueChangedCallback(evt => data.enableGhostSlots = evt.newValue);
+
+            snapBackToggle = root.Q<Toggle>("snap-back-toggle");
+            snapBackToggle.value = data.enableSnapBack;
+
+            snapDistanceField = root.Q<FloatField>("snap-distance-field");
+            snapDistanceField.value = data.snapDistanceThreshold;
+            snapDistanceField.SetEnabled(data.enableSnapBack);
+            snapDistanceField.RegisterValueChangedCallback(evt =>
+            {
+                var clamped = Mathf.Max(0.02f, evt.newValue);
+                data.snapDistanceThreshold = clamped;
+                if (!Mathf.Approximately(clamped, evt.newValue))
+                    snapDistanceField.SetValueWithoutNotify(clamped);
+            });
+
+            snapBackToggle.RegisterValueChangedCallback(evt =>
+            {
+                data.enableSnapBack = evt.newValue;
+                snapDistanceField.SetEnabled(evt.newValue);
+            });
 
             root.Q<Button>("load-preset-btn").clicked += HandleLoadPreset;
             root.Q<Button>("save-preset-btn").clicked += HandleSavePreset;
@@ -527,6 +559,14 @@ namespace Xarc.InsightView.Editor
             if (durationField != null) durationField.SetValueWithoutNotify(data.animationDuration);
             if (showLabelsToggle != null) showLabelsToggle.SetValueWithoutNotify(data.showLabelsAtStart);
             if (attachPartScriptsToggle != null) attachPartScriptsToggle.SetValueWithoutNotify(data.attachPerPartScripts);
+            if (highlightToggle != null) highlightToggle.SetValueWithoutNotify(data.enablePartHighlighting);
+            if (ghostSlotsToggle != null) ghostSlotsToggle.SetValueWithoutNotify(data.enableGhostSlots);
+            if (snapBackToggle != null) snapBackToggle.SetValueWithoutNotify(data.enableSnapBack);
+            if (snapDistanceField != null)
+            {
+                snapDistanceField.SetValueWithoutNotify(data.snapDistanceThreshold);
+                snapDistanceField.SetEnabled(data.enableSnapBack);
+            }
 
             UpdateModeHintAndStudioVisibility();
             RefreshReadinessChecklist();
@@ -653,10 +693,22 @@ namespace Xarc.InsightView.Editor
                 dirField.SetEnabled(!entry.isRoot);
                 dirField.RegisterValueChangedCallback(evt => entry.direction = (PartExplosionDirection)evt.newValue);
 
+                var stageField = new IntegerField { value = Mathf.Max(1, entry.stage) };
+                stageField.AddToClassList("col-stage");
+                stageField.SetEnabled(!entry.isRoot);
+                stageField.RegisterValueChangedCallback(evt =>
+                {
+                    var clamped = Mathf.Max(1, evt.newValue);
+                    entry.stage = clamped;
+                    if (evt.newValue != clamped)
+                        stageField.SetValueWithoutNotify(clamped);
+                });
+
                 row.Add(origLabel);
                 row.Add(editField);
                 row.Add(displayField);
                 row.Add(dirField);
+                row.Add(stageField);
                 partsTableBody.Add(row);
             }
         }

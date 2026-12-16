@@ -17,5 +17,9 @@ namespace Xarc.InsightView
 
         [Tooltip("Direction the part moves during Explode. Use Stay to keep the part stationary.")]
         public PartExplosionDirection direction = PartExplosionDirection.Stay;
+
+        [Min(1)]
+        [Tooltip("Sequential explosion stage (1 = outermost/first to peel away, higher = inner layers).")]
+        public int stage = 1;
     }
 }

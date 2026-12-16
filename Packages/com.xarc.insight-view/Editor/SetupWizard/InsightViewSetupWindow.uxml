@@ -89,6 +89,7 @@
           <ui:Label text="Edit Model Name" class="col-edit" />
           <ui:Label text="Display Name (World Label)" class="col-display" />
           <ui:Label text="Direction" class="col-dir" />
+          <ui:Label text="Stage" class="col-stage" />
         </ui:VisualElement>
         <ui:VisualElement name="parts-table-body" class="table-body" />
       </ui:VisualElement>
@@ -117,7 +118,16 @@
           <ui:FloatField name="duration-field" label="Animation Duration (s)" class="wizard-field" />
           <ui:Toggle name="show-labels-toggle" label="Show Part Labels on Start" class="wizard-field" />
           <ui:Toggle name="attach-part-scripts-toggle" label="Attach Per-Part Inspector Scripts" class="wizard-field" />
-          <ui:Label text="Adds an InsightViewPart component to the root and each part so you can edit Display Names and Directions directly in the Inspector." class="hint-text" />
+          <ui:Label text="Adds an InsightViewPart component to the root and each part so you can edit Display Names, Directions, and Stages directly in the Inspector." class="hint-text" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="card">
+          <ui:Label text="Interaction &amp; SOP Training" class="card-heading" />
+          <ui:Toggle name="highlight-toggle" label="Enable Hover/Grab Part Highlight" class="wizard-field" />
+          <ui:Toggle name="ghost-slots-toggle" label="Enable Ghost Assembly Slots" class="wizard-field" />
+          <ui:Toggle name="snap-back-toggle" label="Enable Interactive Snap-Back" class="wizard-field" />
+          <ui:FloatField name="snap-distance-field" label="Snap Distance Threshold (m)" class="wizard-field" />
+          <ui:Label text="Displays a translucent silhouette at the grabbed part's assembled slot and snaps it home with a green confirmation pulse on release." class="hint-text" />
         </ui:VisualElement>
 
         <ui:VisualElement class="card">

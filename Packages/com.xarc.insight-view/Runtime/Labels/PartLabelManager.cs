@@ -17,7 +17,7 @@ namespace Xarc.InsightView
         [SerializeField] private float rootLabelOffset = 0.22f;
         [SerializeField] private float partLabelOffset = 0.12f;
 
-        private readonly List<PartLabelView> partLabels = new();
+        private readonly List<(Transform partTransform, PartLabelView view)> partLabels = new();
         private PartLabelView rootLabel;
         private Transform labelsContainer;
 
@@ -44,14 +44,18 @@ namespace Xarc.InsightView
 
         private void OnEnable()
         {
-            if (controller != null)
-                controller.OnExplodedStateChanged += HandleExplodedStateChanged;
+            if (controller == null) return;
+            controller.OnExplodedStateChanged += HandleExplodedStateChanged;
+            controller.OnExplodeProgressChanged += HandleExplodeProgressChanged;
+            controller.OnPartSnapped += HandlePartSnapped;
         }
 
         private void OnDisable()
         {
-            if (controller != null)
-                controller.OnExplodedStateChanged -= HandleExplodedStateChanged;
+            if (controller == null) return;
+            controller.OnExplodedStateChanged -= HandleExplodedStateChanged;
+            controller.OnExplodeProgressChanged -= HandleExplodeProgressChanged;
+            controller.OnPartSnapped -= HandlePartSnapped;
         }
 
         private void BuildLabels()
@@ -89,7 +93,7 @@ namespace Xarc.InsightView
                     cfg.partTransform,
                     cfg.displayName.Trim(),
                     partLabelOffset);
-                partLabels.Add(view);
+                partLabels.Add((cfg.partTransform, view));
             }
         }
 
@@ -111,6 +115,16 @@ namespace Xarc.InsightView
             RefreshLabels();
         }
 
+        private void HandleExplodeProgressChanged(float progress, int stageIndex, int stageCount)
+        {
+            RefreshLabels();
+        }
+
+        private void HandlePartSnapped(Transform part)
+        {
+            RefreshLabels();
+        }
+
         private void RefreshLabels()
         {
             var isExploded = controller != null && controller.IsExploded;
@@ -118,9 +132,12 @@ namespace Xarc.InsightView
             if (rootLabel != null)
                 rootLabel.SetVisible(labelsVisible && !isExploded);
 
-            var showParts = labelsVisible && isExploded;
             for (var i = 0; i < partLabels.Count; i++)
-                partLabels[i].SetVisible(showParts);
+            {
+                var entry = partLabels[i];
+                var partVisible = labelsVisible && controller != null && controller.IsPartCurrentlyExploded(entry.partTransform);
+                entry.view.SetVisible(partVisible);
+            }
         }
     }
 }

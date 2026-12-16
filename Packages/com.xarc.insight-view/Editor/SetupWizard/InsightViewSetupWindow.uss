@@ -306,24 +306,29 @@
 }
 
 .col-orig {
-    width: 26%;
+    width: 24%;
     font-size: 11px;
     color: #C7D0DC;
     overflow: hidden;
 }
 
 .col-edit {
-    width: 26%;
+    width: 23%;
     margin-right: 8px;
 }
 
 .col-display {
-    width: 28%;
+    width: 25%;
     margin-right: 8px;
 }
 
 .col-dir {
-    width: 18%;
+    width: 16%;
+    margin-right: 8px;
+}
+
+.col-stage {
+    width: 10%;
 }
 
 .wizard-footer {

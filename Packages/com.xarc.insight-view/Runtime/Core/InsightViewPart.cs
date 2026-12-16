@@ -21,16 +21,22 @@ namespace Xarc.InsightView
         [Tooltip("Direction this part moves when exploded. Use Stay to keep stationary.")]
         public PartExplosionDirection direction = PartExplosionDirection.Stay;
 
+        [Min(1)]
+        [Tooltip("Sequential explosion stage (1 = first to move outward).")]
+        public int stage = 1;
+
         public void Configure(
             ExplodedObjectController targetController,
             bool rootFlag,
             string label,
-            PartExplosionDirection explosionDirection)
+            PartExplosionDirection explosionDirection,
+            int explosionStage = 1)
         {
             controller = targetController;
             isRoot = rootFlag;
             displayName = label;
             direction = rootFlag ? PartExplosionDirection.Stay : explosionDirection;
+            stage = Mathf.Max(1, explosionStage);
         }
     }
 }

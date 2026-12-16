@@ -8,7 +8,8 @@ using UnityEngine;
 namespace Xarc.InsightView
 {
     /// <summary>
-    /// Manages 3D assembly explosion, implosion, baseline restoration, and interaction toggling.
+    /// Manages 3D assembly explosion, staged SOP stepping, continuous 0-100% scrubbing,
+    /// baseline restoration, and interaction toggling.
     /// SDK-agnostic: delegates grab/collider toggling to an optional <see cref="IPartInteractableAdapter"/>.
     /// </summary>
     public class ExplodedObjectController : MonoBehaviour
@@ -43,16 +44,28 @@ namespace Xarc.InsightView
 
         private readonly Dictionary<Transform, TransformState> originalStates = new();
         private readonly Dictionary<Transform, TransformState> baselineStates = new();
+        private readonly Dictionary<Transform, Vector3> explodedTargets = new();
+        private readonly Dictionary<Transform, int> partStages = new();
+        private readonly Dictionary<Transform, PartExplosionDirection> partDirections = new();
+        private readonly List<int> sortedStages = new();
         private readonly List<GameObject> childObjects = new();
+        private readonly HashSet<Transform> activeGrabbedParts = new();
+        private readonly HashSet<Transform> manuallySnappedParts = new();
 
         private TransformState baselineRootState;
         private IPartInteractableAdapter interactableAdapter;
+        private IPartInteractionEvents interactionEvents;
+        private Tween progressTween;
+        private float explodeProgress;
         private bool isExploded;
 
         private readonly Color gizmoColor = Color.yellow;
         private readonly float boxSize = 0.05f;
 
         public bool IsExploded => isExploded;
+        public float ExplodeProgress => explodeProgress;
+        public int StageCount => sortedStages.Count;
+        public int CurrentStageIndex => GetCurrentStageIndex();
         public IReadOnlyList<ExplodedPartConfig> PartConfigs => partConfigs;
 
         /// <summary>
@@ -60,16 +73,40 @@ namespace Xarc.InsightView
         /// </summary>
         public event Action<bool> OnExplodedStateChanged;
 
+        /// <summary>
+        /// Raised whenever normalized progress (0..1), current stage step (0..StageCount), or total stages change.
+        /// </summary>
+        public event Action<float, int, int> OnExplodeProgressChanged;
+
+        /// <summary>
+        /// Raised when a part is manually snapped back to its assembled baseline slot.
+        /// </summary>
+        public event Action<Transform> OnPartSnapped;
+
         private void Awake()
         {
             ResolveInteractableAdapter();
             SyncFromPartComponents();
             CacheBaselineStates();
             CacheOriginalStates();
+            CacheExplodedLayout();
 
             CacheInteractableObjects();
             ChildObjInteractableManipulator(false);
             RootObjInteractableManipulator(true);
+        }
+
+        private void OnEnable()
+        {
+            if (interactionEvents != null)
+                interactionEvents.OnPartInteraction += HandlePartInteraction;
+        }
+
+        private void OnDisable()
+        {
+            if (interactionEvents != null)
+                interactionEvents.OnPartInteraction -= HandlePartInteraction;
+            progressTween?.Kill();
         }
 
         /// <summary>
@@ -111,11 +148,11 @@ namespace Xarc.InsightView
                 {
                     partTransform = part.transform,
                     displayName = part.displayName?.Trim() ?? string.Empty,
-                    direction = part.direction
+                    direction = part.direction,
+                    stage = Mathf.Max(1, part.stage)
                 });
             }
 
-            // Preserve any manual partConfigs entries that have no InsightViewPart attached.
             if (partConfigs != null)
             {
                 for (var i = 0; i < partConfigs.Count; i++)
@@ -132,12 +169,27 @@ namespace Xarc.InsightView
         private void ResolveInteractableAdapter()
         {
             if (interactableAdapterBehaviour is IPartInteractableAdapter explicitAdapter)
-            {
                 interactableAdapter = explicitAdapter;
-                return;
-            }
+            else
+                interactableAdapter = GetComponent<IPartInteractableAdapter>();
 
-            interactableAdapter = GetComponent<IPartInteractableAdapter>();
+            interactionEvents = (interactableAdapter as IPartInteractionEvents)
+                                ?? (interactableAdapterBehaviour as IPartInteractionEvents)
+                                ?? GetComponent<IPartInteractionEvents>();
+        }
+
+        private void HandlePartInteraction(GameObject target, PartInteractionEventType eventType)
+        {
+            if (target == null) return;
+            if (eventType == PartInteractionEventType.GrabStart)
+            {
+                target.transform.DOKill();
+                activeGrabbedParts.Add(target.transform);
+            }
+            else if (eventType == PartInteractionEventType.GrabEnd)
+            {
+                activeGrabbedParts.Remove(target.transform);
+            }
         }
 
         private (PartExplosionDirection direction, List<Transform> legacyList)[] GetLegacyDirectionMap()
@@ -208,6 +260,89 @@ namespace Xarc.InsightView
             }
         }
 
+        private void CacheExplodedLayout()
+        {
+            explodedTargets.Clear();
+            partStages.Clear();
+            partDirections.Clear();
+            sortedStages.Clear();
+
+            var stageSet = new HashSet<int>();
+
+            if (partConfigs != null)
+            {
+                for (var i = 0; i < partConfigs.Count; i++)
+                {
+                    var cfg = partConfigs[i];
+                    if (cfg == null || cfg.partTransform == null) continue;
+                    var stage = Mathf.Max(1, cfg.stage);
+                    partStages[cfg.partTransform] = stage;
+                    partDirections[cfg.partTransform] = cfg.direction;
+                    stageSet.Add(stage);
+                }
+            }
+
+            foreach (var (dir, list) in GetLegacyDirectionMap())
+            {
+                if (list == null) continue;
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var t = list[i];
+                    if (t == null) continue;
+                    if (!partStages.ContainsKey(t))
+                    {
+                        partStages[t] = 1;
+                        partDirections[t] = dir;
+                        stageSet.Add(1);
+                    }
+                }
+            }
+
+            sortedStages.AddRange(stageSet.OrderBy(s => s));
+            if (sortedStages.Count == 0)
+                sortedStages.Add(1);
+
+            // Compute stay part targets (baseline position)
+            var stayParts = GetPartsForDirection(PartExplosionDirection.Stay);
+            for (var i = 0; i < stayParts.Count; i++)
+            {
+                var part = stayParts[i];
+                if (baselineStates.TryGetValue(part, out var baseline))
+                    explodedTargets[part] = baseline.position;
+            }
+
+            // Compute directional targets from baseline positions
+            foreach (var (direction, _) in GetLegacyDirectionMap())
+            {
+                var group = GetPartsForDirection(direction);
+                if (group.Count == 0) continue;
+
+                var dir = direction.ToVector().normalized;
+                var orderedParts = group
+                    .Where(t => t != null)
+                    .OrderBy(t =>
+                    {
+                        var pos = baselineStates.TryGetValue(t, out var state) ? state.position : t.position;
+                        return Vector3.Dot(pos, dir);
+                    })
+                    .ToList();
+
+                var currentOffset = 0.5f;
+                for (var i = 0; i < orderedParts.Count; i++)
+                {
+                    var part = orderedParts[i];
+                    var baseline = baselineStates.TryGetValue(part, out var cached)
+                        ? cached
+                        : new TransformState(part);
+
+                    var bounds = GetWorldBounds(part);
+                    var size = Mathf.Abs(Vector3.Dot(bounds.size, dir));
+                    explodedTargets[part] = baseline.position + dir * currentOffset;
+                    currentOffset += size * spacingMultiplier;
+                }
+            }
+        }
+
         private void CacheInteractableObjects()
         {
             childObjects.Clear();
@@ -228,7 +363,6 @@ namespace Xarc.InsightView
                     childObjects.Add(go);
             }
 
-            // Include any configured nested descendants so depth >= 2 parts also toggle grabbing cleanly.
             foreach (var partTransform in GetAllConfiguredParts())
             {
                 if (partTransform == null || partTransform.gameObject == RootObject)
@@ -284,76 +418,260 @@ namespace Xarc.InsightView
 
         public void Explode()
         {
-            if (isExploded) return;
-
-            if (RootObject != null)
-                baselineRootState.ApplyTo(RootObject.transform, animationDuration, explodeEase);
-
-            ChildObjInteractableManipulator(true);
-            RootObjInteractableManipulator(false);
-
-            // Keep stationary ("Stay") parts anchored cleanly at their baseline transforms.
-            var stayParts = GetPartsForDirection(PartExplosionDirection.Stay);
-            for (var i = 0; i < stayParts.Count; i++)
-            {
-                var part = stayParts[i];
-                if (baselineStates.TryGetValue(part, out var baseline))
-                    baseline.ApplyTo(part, animationDuration, explodeEase);
-            }
-
-            foreach (var (direction, _) in GetLegacyDirectionMap())
-                ExplodeGroup(GetPartsForDirection(direction), direction.ToVector());
-
-            isExploded = true;
-            OnExplodedStateChanged?.Invoke(true);
+            if (explodeProgress >= 0.999f) return;
+            AnimateToProgress(1f);
         }
 
         public void Implode()
         {
-            if (!isExploded) return;
+            if (explodeProgress <= 0.001f && !isExploded) return;
+            AnimateBackToAssembled(restoreRootToBaseline: false);
+        }
+
+        public void StepForward()
+        {
+            var total = Mathf.Max(1, sortedStages.Count);
+            var nextStep = Mathf.Min(total, GetCurrentStageIndex() + 1);
+            var targetProgress = nextStep / (float)total;
+            if (Mathf.Approximately(targetProgress, explodeProgress)) return;
+            AnimateToProgress(targetProgress);
+        }
+
+        public void StepBack()
+        {
+            var total = Mathf.Max(1, sortedStages.Count);
+            var currentStep = GetCurrentStageIndex();
+            var prevStep = Mathf.Max(0, currentStep - 1);
+            if (prevStep == 0)
+            {
+                AnimateBackToAssembled(restoreRootToBaseline: false);
+                return;
+            }
+
+            var targetProgress = prevStep / (float)total;
+            AnimateToProgress(targetProgress);
+        }
+
+        /// <summary>
+        /// Immediately sets normalized explosion progress (0..1), used by the continuous Explode % Slider.
+        /// </summary>
+        public void SetExplodeProgress(float normalizedProgress)
+        {
+            progressTween?.Kill();
+            progressTween = null;
+
+            var clamped = Mathf.Clamp01(normalizedProgress);
+            var wasZero = explodeProgress <= 0.01f;
+            if (wasZero && clamped > 0.01f)
+            {
+                manuallySnappedParts.Clear();
+                if (RootObject != null)
+                    baselineRootState.ApplyToInstant(RootObject.transform);
+            }
+
+            ApplyProgressImmediate(clamped);
+        }
+
+        public bool TryGetBaselineState(Transform part, out TransformState state)
+        {
+            if (part != null && baselineStates.TryGetValue(part, out state))
+                return true;
+            state = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Returns true when the given part's stage is currently exploded and has not been manually snapped back.
+        /// </summary>
+        public bool IsPartCurrentlyExploded(Transform part)
+        {
+            if (part == null || explodeProgress <= 0.01f) return false;
+            if (manuallySnappedParts.Contains(part)) return false;
+
+            var stage = partStages.TryGetValue(part, out var s) ? s : 1;
+            return GetStageLocalProgress(stage, explodeProgress) > 0.05f;
+        }
+
+        /// <summary>
+        /// Marks a part as manually snapped back to its assembled baseline slot.
+        /// Transitions the whole assembly back to grouped state if all moving parts are snapped.
+        /// </summary>
+        public void NotifyPartSnappedBack(Transform part)
+        {
+            if (part == null) return;
+
+            manuallySnappedParts.Add(part);
+            SetInteractableState(part.gameObject, false);
+            OnPartSnapped?.Invoke(part);
+
+            if (AreAllMovingPartsSnapped())
+            {
+                progressTween?.Kill();
+                progressTween = null;
+                manuallySnappedParts.Clear();
+                explodeProgress = 0f;
+                isExploded = false;
+                ChildObjInteractableManipulator(false);
+                RootObjInteractableManipulator(true);
+                OnExplodedStateChanged?.Invoke(false);
+                OnExplodeProgressChanged?.Invoke(0f, 0, StageCount);
+            }
+            else
+            {
+                OnExplodeProgressChanged?.Invoke(explodeProgress, GetCurrentStageIndex(), StageCount);
+            }
+        }
+
+        private bool AreAllMovingPartsSnapped()
+        {
+            var hasAnyMoving = false;
+            foreach (var kvp in partDirections)
+            {
+                if (kvp.Key == null || kvp.Value == PartExplosionDirection.Stay)
+                    continue;
+
+                hasAnyMoving = true;
+                if (!manuallySnappedParts.Contains(kvp.Key))
+                    return false;
+            }
+
+            return hasAnyMoving;
+        }
+
+        private void AnimateToProgress(float targetProgress)
+        {
+            progressTween?.Kill();
+            targetProgress = Mathf.Clamp01(targetProgress);
+
+            if (explodeProgress <= 0.01f && targetProgress > 0.01f)
+            {
+                manuallySnappedParts.Clear();
+                if (RootObject != null)
+                    baselineRootState.ApplyTo(RootObject.transform, animationDuration, explodeEase);
+            }
+
+            var delta = Mathf.Abs(targetProgress - explodeProgress);
+            var duration = Mathf.Max(0.12f, animationDuration * Mathf.Max(0.35f, delta * sortedStages.Count > 1f ? delta * 1.4f : 1f));
+            if (Mathf.Approximately(targetProgress, 1f) && sortedStages.Count > 1 && explodeProgress <= 0.01f)
+                duration = animationDuration * Mathf.Max(1f, sortedStages.Count * 0.65f);
+
+            progressTween = DOTween
+                .To(() => explodeProgress, ApplyProgressImmediate, targetProgress, duration)
+                .SetEase(explodeEase);
+        }
+
+        private void AnimateBackToAssembled(bool restoreRootToBaseline)
+        {
+            progressTween?.Kill();
+            progressTween = null;
+            manuallySnappedParts.Clear();
+
+            if (restoreRootToBaseline && RootObject != null)
+                baselineRootState.ApplyTo(RootObject.transform, animationDuration, explodeEase);
 
             foreach (var kvp in originalStates)
-                kvp.Value.ApplyTo(kvp.Key, animationDuration, explodeEase);
+            {
+                if (kvp.Key != null && !activeGrabbedParts.Contains(kvp.Key))
+                    kvp.Value.ApplyTo(kvp.Key, animationDuration, explodeEase);
+            }
 
+            var startProgress = explodeProgress;
+            if (startProgress <= 0.001f)
+            {
+                FinalizeGroupedState();
+                return;
+            }
+
+            progressTween = DOTween
+                .To(() => explodeProgress, p =>
+                {
+                    explodeProgress = p;
+                    OnExplodeProgressChanged?.Invoke(explodeProgress, GetCurrentStageIndex(), StageCount);
+                }, 0f, animationDuration)
+                .SetEase(explodeEase)
+                .OnComplete(FinalizeGroupedState);
+        }
+
+        private void FinalizeGroupedState()
+        {
+            explodeProgress = 0f;
+            var wasExploded = isExploded;
             isExploded = false;
             ChildObjInteractableManipulator(false);
             RootObjInteractableManipulator(true);
-            OnExplodedStateChanged?.Invoke(false);
+
+            if (wasExploded)
+                OnExplodedStateChanged?.Invoke(false);
+
+            OnExplodeProgressChanged?.Invoke(0f, 0, StageCount);
         }
 
-        private void ExplodeGroup(List<Transform> group, Vector3 direction)
+        private void ApplyProgressImmediate(float progress)
         {
-            if (group == null || group.Count == 0 || direction == Vector3.zero) return;
+            explodeProgress = Mathf.Clamp01(progress);
+            var prevExploded = isExploded;
+            var nowExploded = explodeProgress > 0.01f;
+            isExploded = nowExploded;
 
-            var dir = direction.normalized;
-            var orderedParts = group
-                .Where(t => t != null)
-                .OrderBy(t =>
-                {
-                    var pos = baselineStates.TryGetValue(t, out var state) ? state.position : t.position;
-                    return Vector3.Dot(pos, dir);
-                })
-                .ToList();
-
-            var currentOffset = 0.5f;
-
-            foreach (var part in orderedParts)
+            if (!nowExploded)
             {
-                var baseline = baselineStates.TryGetValue(part, out var cached)
-                    ? cached
-                    : new TransformState(part);
+                manuallySnappedParts.Clear();
+                RootObjInteractableManipulator(true);
+                ChildObjInteractableManipulator(false);
+            }
+            else
+            {
+                RootObjInteractableManipulator(false);
+            }
 
-                var bounds = GetWorldBounds(part);
-                var size = Mathf.Abs(Vector3.Dot(bounds.size, dir));
-                var targetPos = baseline.position + dir * currentOffset;
+            foreach (var kvp in baselineStates)
+            {
+                var part = kvp.Key;
+                if (part == null) continue;
+
+                var stage = partStages.TryGetValue(part, out var s) ? s : 1;
+                var localT = GetStageLocalProgress(stage, explodeProgress);
+
+                if (nowExploded)
+                {
+                    var canInteract = localT > 0.05f && !manuallySnappedParts.Contains(part);
+                    SetInteractableState(part.gameObject, canInteract);
+                }
+
+                if (activeGrabbedParts.Contains(part) || manuallySnappedParts.Contains(part))
+                    continue;
+
+                var baseline = kvp.Value;
+                var targetPos = explodedTargets.TryGetValue(part, out var target) ? target : baseline.position;
 
                 part.DOKill();
-                part.DOMove(targetPos, animationDuration).SetEase(explodeEase);
-                part.DORotateQuaternion(baseline.rotation, animationDuration).SetEase(explodeEase);
-                part.DOScale(baseline.scale, animationDuration).SetEase(explodeEase);
-
-                currentOffset += size * spacingMultiplier;
+                part.position = Vector3.Lerp(baseline.position, targetPos, localT);
+                part.rotation = baseline.rotation;
+                part.localScale = baseline.scale;
             }
+
+            if (prevExploded != nowExploded)
+                OnExplodedStateChanged?.Invoke(nowExploded);
+
+            OnExplodeProgressChanged?.Invoke(explodeProgress, GetCurrentStageIndex(), StageCount);
+        }
+
+        private float GetStageLocalProgress(int stage, float globalProgress)
+        {
+            var total = Mathf.Max(1, sortedStages.Count);
+            var index = sortedStages.IndexOf(Mathf.Max(1, stage));
+            if (index < 0) index = 0;
+
+            var bandSize = 1f / total;
+            var bandStart = index * bandSize;
+            return Mathf.Clamp01((globalProgress - bandStart) / bandSize);
+        }
+
+        private int GetCurrentStageIndex()
+        {
+            if (explodeProgress <= 0.01f) return 0;
+            var total = Mathf.Max(1, sortedStages.Count);
+            return Mathf.Clamp(Mathf.CeilToInt(explodeProgress * total - 0.001f), 1, total);
         }
 
         public void CacheOriginalStates()
@@ -375,19 +693,7 @@ namespace Xarc.InsightView
 
         public void RestoreBaselineTransforms()
         {
-            if (RootObject != null)
-                baselineRootState.ApplyTo(RootObject.transform, animationDuration, explodeEase);
-
-            foreach (var kvp in baselineStates)
-            {
-                if (kvp.Key != null)
-                    kvp.Value.ApplyTo(kvp.Key, animationDuration, explodeEase);
-            }
-
-            isExploded = false;
-            ChildObjInteractableManipulator(false);
-            RootObjInteractableManipulator(true);
-            OnExplodedStateChanged?.Invoke(false);
+            AnimateBackToAssembled(restoreRootToBaseline: true);
         }
 
         private Bounds GetWorldBounds(Transform t)

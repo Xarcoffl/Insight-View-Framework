@@ -20,6 +20,12 @@ namespace Xarc.InsightView.Editor
         public bool showLabelsAtStart = true;
         public bool attachPerPartScripts = true;
 
+        [Header("Interaction & SOP Training")]
+        public bool enablePartHighlighting = true;
+        public bool enableGhostSlots = true;
+        public bool enableSnapBack = true;
+        public float snapDistanceThreshold = 0.12f;
+
         [Header("Gesture Bindings")]
         public string explodeGesture = "SwipeLeft";
         public string implodeGesture = "SwipeRight";
@@ -35,6 +41,10 @@ namespace Xarc.InsightView.Editor
             animationDuration = data.animationDuration;
             showLabelsAtStart = data.showLabelsAtStart;
             attachPerPartScripts = data.attachPerPartScripts;
+            enablePartHighlighting = data.enablePartHighlighting;
+            enableGhostSlots = data.enableGhostSlots;
+            enableSnapBack = data.enableSnapBack;
+            snapDistanceThreshold = data.snapDistanceThreshold;
             explodeGesture = data.explodeGesture;
             implodeGesture = data.implodeGesture;
             restoreBaselineGesture = data.restoreBaselineGesture;
@@ -50,6 +60,10 @@ namespace Xarc.InsightView.Editor
             data.animationDuration = animationDuration;
             data.showLabelsAtStart = showLabelsAtStart;
             data.attachPerPartScripts = attachPerPartScripts;
+            data.enablePartHighlighting = enablePartHighlighting;
+            data.enableGhostSlots = enableGhostSlots;
+            data.enableSnapBack = enableSnapBack;
+            data.snapDistanceThreshold = snapDistanceThreshold;
             data.explodeGesture = explodeGesture;
             data.implodeGesture = implodeGesture;
             data.restoreBaselineGesture = restoreBaselineGesture;

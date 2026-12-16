@@ -10,6 +10,7 @@ namespace Xarc.InsightView.Editor
         private SerializedProperty isRootProp;
         private SerializedProperty displayNameProp;
         private SerializedProperty directionProp;
+        private SerializedProperty stageProp;
 
         private void OnEnable()
         {
@@ -17,6 +18,7 @@ namespace Xarc.InsightView.Editor
             isRootProp = serializedObject.FindProperty("isRoot");
             displayNameProp = serializedObject.FindProperty("displayName");
             directionProp = serializedObject.FindProperty("direction");
+            stageProp = serializedObject.FindProperty("stage");
         }
 
         public override void OnInspectorGUI()
@@ -39,7 +41,10 @@ namespace Xarc.InsightView.Editor
             EditorGUI.BeginChangeCheck();
             EditorGUILayout.PropertyField(displayNameProp, new GUIContent("Display Name", "World-space callout text. Leave blank to hide."));
             if (!isRootProp.boolValue)
+            {
                 EditorGUILayout.PropertyField(directionProp, new GUIContent("Explosion Direction"));
+                EditorGUILayout.PropertyField(stageProp, new GUIContent("Explosion Stage", "Sequential explosion order (1 peels first, then 2, 3...)."));
+            }
             EditorGUILayout.PropertyField(controllerProp, new GUIContent("Controller"));
 
             var changed = EditorGUI.EndChangeCheck();

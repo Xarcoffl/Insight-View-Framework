@@ -14,6 +14,7 @@ namespace Xarc.InsightView.Editor
         public string editedName;
         public string displayName;
         public PartExplosionDirection direction = PartExplosionDirection.Stay;
+        public int stage = 1;
         public bool isRoot;
         public bool hasRenderer;
     }
@@ -39,6 +40,10 @@ namespace Xarc.InsightView.Editor
         public float animationDuration = 1.0f;
         public bool showLabelsAtStart = true;
         public bool attachPerPartScripts = true;
+        public bool enablePartHighlighting = true;
+        public bool enableGhostSlots = true;
+        public bool enableSnapBack = true;
+        public float snapDistanceThreshold = 0.12f;
         public string explodeGesture = "SwipeLeft";
         public string implodeGesture = "SwipeRight";
         public string restoreBaselineGesture = "ThumbTap";
