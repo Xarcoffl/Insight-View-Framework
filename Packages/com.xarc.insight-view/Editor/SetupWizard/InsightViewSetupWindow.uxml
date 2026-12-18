@@ -76,7 +76,7 @@
         <ui:VisualElement class="page-title-row">
           <ui:VisualElement>
             <ui:Label text="Customize 3D Model Parts" class="section-title" />
-            <ui:Label text="Auto-assign axes, group small fasteners, bulk-edit selections, inspect live 3D preview, and attach SOP notes." class="section-subtitle" />
+            <ui:Label text="Auto-assign axes, group small fasteners, bulk-edit selections, and inspect parts in 3D preview." class="section-subtitle" />
           </ui:VisualElement>
           <ui:VisualElement class="toolbar-actions">
             <ui:Button name="auto-assign-dir-btn" text="Auto-Assign Directions" class="primary-btn" />
@@ -120,12 +120,7 @@
             <ui:Label text="3D Part Preview (Drag Orbit • Scroll Zoom)" class="card-heading" />
             <ui:VisualElement name="model-preview-container" class="preview-box" />
             <ui:VisualElement name="selected-part-sop-card" class="sop-detail-card">
-              <ui:Label name="selected-part-sop-title" text="Click a part row to inspect &amp; edit SOP notes" class="card-heading" />
-              <ui:TextField name="sop-desc-field" label="Description / Spec" class="wizard-field" />
-              <uie:EnumField name="sop-caution-level-field" label="Caution Level" class="wizard-field" />
-              <ui:TextField name="sop-caution-text-field" label="Caution Badge" class="wizard-field" />
-              <uie:ObjectField name="sop-audio-field" label="Audio Clip" class="wizard-field" />
-              <ui:Toggle name="sop-tts-toggle" label="Use TTS Fallback" class="wizard-field" />
+              <ui:Label name="selected-part-sop-title" text="Click a part row to highlight it in 3D" class="card-heading" />
               <ui:Toggle name="sop-grouped-toggle" label="Grouped Detail / Fastener" class="wizard-field" />
             </ui:VisualElement>
           </ui:VisualElement>
@@ -158,29 +153,25 @@
           <ui:Toggle name="outward-labels-toggle" label="Outward Callout Placement &amp; De-Overlap" class="wizard-field" />
           <ui:Toggle name="adaptive-labels-toggle" label="Distance-Adaptive Label Scaling" class="wizard-field" />
           <ui:Toggle name="attach-part-scripts-toggle" label="Attach Per-Part Inspector Scripts" class="wizard-field" />
-          <ui:Label text="Adds an InsightViewPart component to the root and each part so you can edit Display Names, Directions, Stages, and SOP notes directly in the Inspector." class="hint-text" />
+          <ui:Label text="Adds an InsightViewPart component to the root and each part so you can edit Display Names, Directions, and Stages directly in the Inspector." class="hint-text" />
         </ui:VisualElement>
 
         <ui:VisualElement class="card">
-          <ui:Label text="Interaction, Ghost Assembly &amp; Audio SOP" class="card-heading" />
+          <ui:Label text="Interaction &amp; Ghost Assembly Training" class="card-heading" />
           <ui:Toggle name="highlight-toggle" label="Enable Hover/Grab Part Highlight" class="wizard-field" />
           <ui:Toggle name="ghost-slots-toggle" label="Enable Ghost Assembly Slots" class="wizard-field" />
           <ui:Toggle name="snap-back-toggle" label="Enable Interactive Snap-Back" class="wizard-field" />
           <ui:FloatField name="snap-distance-field" label="Snap Distance Threshold (m)" class="wizard-field" />
-          <ui:Toggle name="audio-feedback-toggle" label="Enable Grab / BOM Audio Narration" class="wizard-field" />
-          <ui:Toggle name="tts-fallback-toggle" label="Enable Runtime TTS Fallback (when AudioClip empty)" class="wizard-field" />
           <ui:Label text="Displays a translucent silhouette at the grabbed part's assembled slot and snaps it home with a green confirmation pulse on release." class="hint-text" />
         </ui:VisualElement>
 
         <ui:VisualElement class="card">
-          <ui:Label text="Menu Ergonomics, Turntable, Zoom &amp; Section Cut" class="card-heading" />
+          <ui:Label text="Menu Ergonomics, Turntable &amp; Zoom" class="card-heading" />
           <ui:Toggle name="palm-up-menu-toggle" label="Palm-Up Wrist Auto-Show (when not Pinned)" class="wizard-field" />
-          <ui:Toggle name="bom-drawer-toggle" label="Enable Interactive Parts List (BOM) Drawer" class="wizard-field" />
           <ui:Toggle name="turntable-default-toggle" label="Lock Assembly Upright (Turntable Mode)" class="wizard-field" />
           <ui:Toggle name="pinch-zoom-toggle" label="Enable Two-Hand Pinch Zoom" class="wizard-field" />
           <ui:FloatField name="min-zoom-field" label="Min Zoom Scale" class="wizard-field" />
           <ui:FloatField name="max-zoom-field" label="Max Zoom Scale" class="wizard-field" />
-          <ui:Toggle name="section-cut-toggle" label="Include Live Cross-Section Clipping Tool" class="wizard-field" />
         </ui:VisualElement>
 
         <ui:VisualElement class="card">

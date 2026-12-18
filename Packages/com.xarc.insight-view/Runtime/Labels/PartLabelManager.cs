@@ -89,9 +89,6 @@ namespace Xarc.InsightView
                     controller.rootDisplayName.Trim(),
                     rootLabelOffset,
                     Vector3.up,
-                    null,
-                    PartCautionLevel.None,
-                    null,
                     outwardPlacement: false,
                     adaptiveScale: distanceAdaptiveScale,
                     orientationRef: null);
@@ -107,15 +104,9 @@ namespace Xarc.InsightView
             for (var i = 0; i < configs.Count; i++)
             {
                 var cfg = configs[i];
-                if (cfg == null || cfg.partTransform == null)
+                if (cfg == null || cfg.partTransform == null || string.IsNullOrWhiteSpace(cfg.displayName))
                     continue;
 
-                var hasTitle = !string.IsNullOrWhiteSpace(cfg.displayName);
-                var hasCaution = cfg.cautionLevel != PartCautionLevel.None || !string.IsNullOrWhiteSpace(cfg.cautionText);
-                if (!hasTitle && !hasCaution)
-                    continue;
-
-                var title = hasTitle ? cfg.displayName.Trim() : cfg.partTransform.name;
                 var localDir = cfg.direction != PartExplosionDirection.Stay
                     ? cfg.direction.ToVector().normalized
                     : ComputeOutwardFallbackDirection(cfg.partTransform, rootTransform, rootBoundsCenter);
@@ -123,12 +114,9 @@ namespace Xarc.InsightView
                 var view = PartLabelView.Create(
                     labelsContainer,
                     cfg.partTransform,
-                    title,
+                    cfg.displayName.Trim(),
                     partLabelOffset,
                     localDir,
-                    cfg.description,
-                    cfg.cautionLevel,
-                    cfg.cautionText,
                     useOutwardPlacement,
                     distanceAdaptiveScale,
                     rootTransform);

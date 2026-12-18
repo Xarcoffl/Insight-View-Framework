@@ -6,7 +6,7 @@ namespace Xarc.InsightView
 {
     /// <summary>
     /// World-space billboard callout with outward explosion placement, nearest-bounds pointer line,
-    /// distance-adaptive scaling, optional caution badge pill, and SOP specification subtitle.
+    /// distance-adaptive scaling, and damped separation support.
     /// </summary>
     public class PartLabelView : MonoBehaviour
     {
@@ -14,8 +14,6 @@ namespace Xarc.InsightView
         private Transform orientationReference;
         private Vector3 localOutwardDirection;
         private TextMeshProUGUI labelText;
-        private TextMeshProUGUI descriptionText;
-        private GameObject cautionPill;
         private LineRenderer pointerLine;
         private RectTransform canvasRect;
         private float calloutOffset;
@@ -30,7 +28,6 @@ namespace Xarc.InsightView
         private const float LineWidth = 0.003f;
 
         public Transform TargetTransform => target;
-        public Vector3 CurrentLabelWorldPosition => canvasRect != null ? canvasRect.position : transform.position;
         public bool IsVisible => isVisible;
 
         /// <summary>
@@ -42,9 +39,6 @@ namespace Xarc.InsightView
             string displayName,
             float verticalOffset = 0.14f,
             Vector3 outwardLocalDirection = default,
-            string description = null,
-            PartCautionLevel cautionLevel = PartCautionLevel.None,
-            string cautionText = null,
             bool outwardPlacement = true,
             bool adaptiveScale = true,
             Transform orientationRef = null)
@@ -58,9 +52,6 @@ namespace Xarc.InsightView
                 displayName,
                 verticalOffset,
                 outwardLocalDirection,
-                description,
-                cautionLevel,
-                cautionText,
                 outwardPlacement,
                 adaptiveScale,
                 orientationRef);
@@ -72,9 +63,6 @@ namespace Xarc.InsightView
             string displayName,
             float offset,
             Vector3 outwardDir,
-            string description,
-            PartCautionLevel cautionLevel,
-            string cautionText,
             bool outwardPlacement,
             bool adaptiveScale,
             Transform orientationRef)
@@ -99,71 +87,25 @@ namespace Xarc.InsightView
             bg.color = new Color(0.07f, 0.09f, 0.13f, 0.9f);
             bg.raycastTarget = false;
 
-            var hasCaution = cautionLevel != PartCautionLevel.None || !string.IsNullOrWhiteSpace(cautionText);
-            var hasDescription = !string.IsNullOrWhiteSpace(description);
-
             var titleGo = new GameObject("Text");
             titleGo.transform.SetParent(canvasGo.transform, false);
             labelText = titleGo.AddComponent<TextMeshProUGUI>();
             labelText.text = displayName;
-            labelText.fontSize = 24f;
+            labelText.fontSize = 25f;
             labelText.fontStyle = FontStyles.Bold;
             labelText.color = Color.white;
             labelText.alignment = TextAlignmentOptions.Center;
             labelText.textWrappingMode = TextWrappingModes.NoWrap;
             labelText.raycastTarget = false;
 
-            float maxTextWidth = labelText.preferredWidth;
-            float totalHeight = 46f;
-            float topCursor = -8f;
-
-            if (hasCaution)
-            {
-                cautionPill = CreateCautionPill(canvasGo.transform, cautionLevel, cautionText, out var badgeWidth);
-                var pillRect = cautionPill.GetComponent<RectTransform>();
-                pillRect.anchorMin = new Vector2(0.5f, 1f);
-                pillRect.anchorMax = new Vector2(0.5f, 1f);
-                pillRect.pivot = new Vector2(0.5f, 1f);
-                pillRect.sizeDelta = new Vector2(badgeWidth, 22f);
-                pillRect.anchoredPosition = new Vector2(0f, topCursor);
-                topCursor -= 26f;
-                totalHeight += 26f;
-                maxTextWidth = Mathf.Max(maxTextWidth, badgeWidth);
-            }
-
             var titleRect = labelText.rectTransform;
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.sizeDelta = new Vector2(-24f, 30f);
-            titleRect.anchoredPosition = new Vector2(0f, topCursor);
-            topCursor -= 30f;
+            titleRect.anchorMin = Vector2.zero;
+            titleRect.anchorMax = Vector2.one;
+            titleRect.offsetMin = new Vector2(14f, 6f);
+            titleRect.offsetMax = new Vector2(-14f, -6f);
 
-            if (hasDescription)
-            {
-                var descGo = new GameObject("Description");
-                descGo.transform.SetParent(canvasGo.transform, false);
-                descriptionText = descGo.AddComponent<TextMeshProUGUI>();
-                descriptionText.text = description.Trim();
-                descriptionText.fontSize = 15f;
-                descriptionText.color = new Color(0.75f, 0.82f, 0.9f, 1f);
-                descriptionText.alignment = TextAlignmentOptions.Center;
-                descriptionText.textWrappingMode = TextWrappingModes.NoWrap;
-                descriptionText.raycastTarget = false;
-
-                var descRect = descriptionText.rectTransform;
-                descRect.anchorMin = new Vector2(0f, 1f);
-                descRect.anchorMax = new Vector2(1f, 1f);
-                descRect.pivot = new Vector2(0.5f, 1f);
-                descRect.sizeDelta = new Vector2(-24f, 22f);
-                descRect.anchoredPosition = new Vector2(0f, topCursor);
-
-                maxTextWidth = Mathf.Max(maxTextWidth, descriptionText.preferredWidth);
-                totalHeight += 24f;
-            }
-
-            var width = Mathf.Clamp(maxTextWidth + 36f, 130f, 520f);
-            canvasRect.sizeDelta = new Vector2(width, totalHeight);
+            var width = Mathf.Clamp(labelText.preferredWidth + 34f, 124f, 480f);
+            canvasRect.sizeDelta = new Vector2(width, 50f);
 
             pointerLine = gameObject.AddComponent<LineRenderer>();
             pointerLine.positionCount = 2;
@@ -176,9 +118,8 @@ namespace Xarc.InsightView
             var lineShader = Shader.Find("Sprites/Default");
             if (lineShader != null)
                 pointerLine.material = new Material(lineShader);
-            var lineColor = GetCautionAccentColor(cautionLevel);
-            pointerLine.startColor = new Color(lineColor.r, lineColor.g, lineColor.b, 0.92f);
-            pointerLine.endColor = new Color(lineColor.r, lineColor.g, lineColor.b, 0.45f);
+            pointerLine.startColor = new Color(0.35f, 0.82f, 1f, 0.9f);
+            pointerLine.endColor = new Color(0.35f, 0.82f, 1f, 0.45f);
 
             SetVisible(false);
         }
@@ -199,25 +140,12 @@ namespace Xarc.InsightView
             gameObject.SetActive(visible);
         }
 
-        /// <summary>
-        /// Updates base outward callout position before de-overlapping separation is applied.
-        /// </summary>
         public Vector3 ComputeBaseLabelPosition()
         {
             if (target == null) return transform.position;
 
             var bounds = GetWorldBounds(target);
-            var dir = Vector3.up;
-
-            if (useOutwardPlacement)
-            {
-                var worldOutward = orientationReference != null
-                    ? orientationReference.TransformDirection(localOutwardDirection)
-                    : localOutwardDirection;
-
-                dir = (worldOutward.normalized + Vector3.up * 0.45f).normalized;
-            }
-
+            var dir = ResolveCalloutDirection();
             var anchor = GetNearestBoundsSurfacePoint(bounds, bounds.center + dir * 2f);
             return anchor + dir * calloutOffset;
         }
@@ -227,14 +155,7 @@ namespace Xarc.InsightView
             if (!isVisible || target == null) return;
 
             var bounds = GetWorldBounds(target);
-            var dir = Vector3.up;
-            if (useOutwardPlacement)
-            {
-                var worldOutward = orientationReference != null
-                    ? orientationReference.TransformDirection(localOutwardDirection)
-                    : localOutwardDirection;
-                dir = (worldOutward.normalized + Vector3.up * 0.45f).normalized;
-            }
+            var dir = ResolveCalloutDirection();
 
             smoothedSeparationOffset = Vector3.Lerp(smoothedSeparationOffset, targetSeparationOffset, Time.unscaledDeltaTime * 10f);
             var rawAnchor = GetNearestBoundsSurfacePoint(bounds, bounds.center + dir * 2f);
@@ -249,15 +170,9 @@ namespace Xarc.InsightView
                 if (toCam.sqrMagnitude > 0.0001f)
                     canvasRect.rotation = Quaternion.LookRotation(toCam.normalized, Vector3.up);
 
-                if (distanceAdaptiveScale)
-                {
-                    var dist = toCam.magnitude;
-                    currentWorldScale = Mathf.Clamp(dist * 0.00072f, 0.00075f, 0.0022f);
-                }
-                else
-                {
-                    currentWorldScale = BaseCanvasWorldScale;
-                }
+                currentWorldScale = distanceAdaptiveScale
+                    ? Mathf.Clamp(toCam.magnitude * 0.00072f, 0.00075f, 0.0022f)
+                    : BaseCanvasWorldScale;
             }
 
             canvasRect.localScale = Vector3.one * currentWorldScale;
@@ -271,56 +186,16 @@ namespace Xarc.InsightView
             }
         }
 
-        private static GameObject CreateCautionPill(Transform parent, PartCautionLevel level, string cautionText, out float pillWidth)
+        private Vector3 ResolveCalloutDirection()
         {
-            var pillGo = new GameObject("CautionPill");
-            pillGo.transform.SetParent(parent, false);
+            if (!useOutwardPlacement)
+                return Vector3.up;
 
-            var bg = pillGo.AddComponent<Image>();
-            bg.color = GetCautionPillColor(level);
-            bg.raycastTarget = false;
+            var worldOutward = orientationReference != null
+                ? orientationReference.TransformDirection(localOutwardDirection)
+                : localOutwardDirection;
 
-            var textGo = new GameObject("Text");
-            textGo.transform.SetParent(pillGo.transform, false);
-            var txt = textGo.AddComponent<TextMeshProUGUI>();
-            var fallbackLabel = level == PartCautionLevel.None ? "NOTE" : level.ToString().ToUpperInvariant();
-            txt.text = string.IsNullOrWhiteSpace(cautionText) ? fallbackLabel : $"! {cautionText.Trim()}";
-            txt.fontSize = 13f;
-            txt.fontStyle = FontStyles.Bold;
-            txt.color = Color.white;
-            txt.alignment = TextAlignmentOptions.Center;
-            txt.textWrappingMode = TextWrappingModes.NoWrap;
-            txt.raycastTarget = false;
-
-            var rect = txt.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(8f, 1f);
-            rect.offsetMax = new Vector2(-8f, -1f);
-
-            pillWidth = Mathf.Clamp(txt.preferredWidth + 20f, 64f, 340f);
-            return pillGo;
-        }
-
-        private static Color GetCautionAccentColor(PartCautionLevel level)
-        {
-            return level switch
-            {
-                PartCautionLevel.Danger => new Color(0.95f, 0.28f, 0.25f, 1f),
-                PartCautionLevel.Warning => new Color(0.96f, 0.7f, 0.16f, 1f),
-                PartCautionLevel.Info => new Color(0.28f, 0.78f, 0.98f, 1f),
-                _ => new Color(0.35f, 0.82f, 1f, 1f)
-            };
-        }
-
-        private static Color GetCautionPillColor(PartCautionLevel level)
-        {
-            return level switch
-            {
-                PartCautionLevel.Danger => new Color(0.75f, 0.16f, 0.16f, 0.96f),
-                PartCautionLevel.Warning => new Color(0.76f, 0.46f, 0.08f, 0.96f),
-                _ => new Color(0.14f, 0.44f, 0.72f, 0.96f)
-            };
+            return (worldOutward.normalized + Vector3.up * 0.45f).normalized;
         }
 
         private static Bounds GetWorldBounds(Transform t)

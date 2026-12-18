@@ -93,10 +93,7 @@ namespace Xarc.InsightView.Editor
                     || entry.hasRenderer
                     || entry.direction != PartExplosionDirection.Stay
                     || Mathf.Max(1, entry.stage) > 1
-                    || !string.IsNullOrWhiteSpace(entry.displayName)
-                    || !string.IsNullOrWhiteSpace(entry.description)
-                    || entry.cautionLevel != PartCautionLevel.None
-                    || !string.IsNullOrWhiteSpace(entry.cautionText);
+                    || !string.IsNullOrWhiteSpace(entry.displayName);
 
                 if (!isConfiguredPart)
                     continue;
@@ -106,12 +103,7 @@ namespace Xarc.InsightView.Editor
                     partTransform = partTransform,
                     displayName = entry.displayName?.Trim() ?? string.Empty,
                     direction = entry.direction,
-                    stage = Mathf.Max(1, entry.stage),
-                    description = entry.description?.Trim() ?? string.Empty,
-                    cautionLevel = entry.cautionLevel,
-                    cautionText = entry.cautionText?.Trim() ?? string.Empty,
-                    audioClip = entry.audioClip,
-                    useTtsFallback = entry.useTtsFallback
+                    stage = Mathf.Max(1, entry.stage)
                 });
 
                 // Make direct children and any nested part with a configured direction or renderer grabbable.
@@ -167,13 +159,6 @@ namespace Xarc.InsightView.Editor
                 data.enableSnapBack,
                 data.snapDistanceThreshold);
 
-            var audioController = managerGo.AddComponent<SOPAudioFeedbackController>();
-            audioController.Configure(
-                controller,
-                interactionEventsBehaviour,
-                data.enableAudioFeedback,
-                data.enableTtsFallback);
-
             AssemblyManipulationController manipulationController = null;
             if (data.enableTurntableByDefault || data.enableTwoHandPinchZoom)
             {
@@ -191,19 +176,6 @@ namespace Xarc.InsightView.Editor
                     data.maxZoomScale);
             }
 
-            SectionCutController sectionCutController = null;
-            if (data.enableSectionCutTool)
-            {
-                var planeGo = CreateSectionCutPlane(backend, modelInstance);
-                sectionCutController = managerGo.AddComponent<SectionCutController>();
-                sectionCutController.Configure(
-                    modelInstance,
-                    controller,
-                    planeGo.transform,
-                    manipulationAdapterBehaviour,
-                    activeAtStart: false);
-            }
-
             BuildFloatingMenu(
                 backend,
                 data,
@@ -211,11 +183,7 @@ namespace Xarc.InsightView.Editor
                 modeController,
                 labelManager,
                 manipulationController,
-                sectionCutController,
-                highlightHandler,
-                audioController,
                 manipulationAdapterBehaviour,
-                interactionEventsBehaviour,
                 menuAnchor);
 
             EditorSceneManager.SaveScene(scene, scenePath);
@@ -250,11 +218,6 @@ namespace Xarc.InsightView.Editor
                     cfg.displayName,
                     cfg.direction,
                     Mathf.Max(1, cfg.stage),
-                    cfg.description,
-                    cfg.cautionLevel,
-                    cfg.cautionText,
-                    cfg.audioClip,
-                    cfg.useTtsFallback,
                     groupedDetail: false);
             }
 
@@ -269,11 +232,6 @@ namespace Xarc.InsightView.Editor
                     entry.displayName,
                     PartExplosionDirection.Stay,
                     Mathf.Max(1, entry.stage),
-                    entry.description,
-                    entry.cautionLevel,
-                    entry.cautionText,
-                    entry.audioClip,
-                    entry.useTtsFallback,
                     groupedDetail: true);
             }
         }
@@ -326,42 +284,6 @@ namespace Xarc.InsightView.Editor
             return handleGo;
         }
 
-        private static GameObject CreateSectionCutPlane(IXREditorSceneBackend backend, GameObject modelInstance)
-        {
-            var planeGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            planeGo.name = "InsightView_SectionPlane";
-
-            var bounds = CalculateWorldBounds(modelInstance);
-            var sideOffset = Mathf.Max(0.28f, bounds.extents.x + 0.14f);
-            planeGo.transform.position = bounds.center + Vector3.right * sideOffset;
-            planeGo.transform.rotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
-            var span = Mathf.Clamp(bounds.size.magnitude * 0.9f, 0.35f, 1.2f);
-            planeGo.transform.localScale = new Vector3(span, span, 1f);
-
-            var renderer = planeGo.GetComponent<Renderer>();
-            if (renderer != null)
-            {
-                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-                if (shader != null)
-                {
-                    var mat = new Material(shader);
-                    mat.color = new Color(0.96f, 0.52f, 0.16f, 0.24f);
-                    ConfigureTransparentMaterial(mat);
-                    renderer.sharedMaterial = mat;
-                }
-            }
-
-            var existingCollider = planeGo.GetComponent<Collider>();
-            if (existingCollider != null)
-                UnityEngine.Object.DestroyImmediate(existingCollider);
-            var box = planeGo.AddComponent<BoxCollider>();
-            box.size = new Vector3(1f, 1f, 0.03f);
-
-            backend.MakeGrabbableObject(planeGo);
-            planeGo.SetActive(false);
-            return planeGo;
-        }
-
         private static void ConfigureTransparentMaterial(Material mat)
         {
             if (mat == null) return;
@@ -397,11 +319,7 @@ namespace Xarc.InsightView.Editor
             XRModeController modeController,
             PartLabelManager labelManager,
             AssemblyManipulationController manipulationController,
-            SectionCutController sectionCutController,
-            PartHighlightHandler highlightHandler,
-            SOPAudioFeedbackController audioController,
             MonoBehaviour manipulationAdapterBehaviour,
-            MonoBehaviour interactionEventsBehaviour,
             Transform wristAnchor)
         {
             var menuGo = new GameObject("InsightView_FloatingMenu");
@@ -413,10 +331,10 @@ namespace Xarc.InsightView.Editor
             menuGo.AddComponent<GraphicRaycaster>();
 
             var rect = canvas.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(310f, 250f);
+            rect.sizeDelta = new Vector2(300f, 230f);
             rect.localScale = Vector3.one * 0.0008f;
 
-            // Dedicated top grab handle bar so dragging panel never fights Slider or BOM ScrollRect
+            // Dedicated top grab handle bar so dragging pinned panel never fights Slider
             var dragBarGo = new GameObject("MenuDragBar");
             dragBarGo.transform.SetParent(menuGo.transform, false);
             var dragRect = dragBarGo.AddComponent<RectTransform>();
@@ -472,17 +390,7 @@ namespace Xarc.InsightView.Editor
             var stageTxt = CreateMenuLabel(stepperRow.transform, "StageLabel", "Stage 0/1", 15f, 34f);
             var (nextBtn, _) = CreateMenuButton(stepperRow.transform, "NextStageButton", "Next >", new Color(0.24f, 0.28f, 0.36f, 1f), 15f);
 
-            var toolsRow = CreateHorizontalRow(bodyGo.transform, "ToolsRow", 34f, 6f);
-            var (turntableBtn, turntableTxt) = CreateMenuButton(toolsRow.transform, "TurntableButton", "Turntable: ON", new Color(0.24f, 0.38f, 0.46f, 1f), 14f);
-            var (sectionBtn, sectionTxt) = CreateMenuButton(toolsRow.transform, "SectionCutButton", "Section: OFF", new Color(0.46f, 0.34f, 0.2f, 1f), 14f);
-            var (bomBtn, bomTxt) = CreateMenuButton(toolsRow.transform, "BomToggleButton", "Parts", new Color(0.28f, 0.32f, 0.44f, 1f), 14f);
-
-            GameObject bomDrawerRoot = null;
-            Transform bomListContainer = null;
-            TextMeshProUGUI sopTitleTxt = null;
-            TextMeshProUGUI sopBodyTxt = null;
-            if (data.enableBomDrawer)
-                (bomDrawerRoot, bomListContainer, sopTitleTxt, sopBodyTxt) = CreateBomDrawer(bodyGo.transform);
+            var (turntableBtn, turntableTxt) = CreateMenuButton(bodyGo.transform, "TurntableButton", "Turntable: ON", new Color(0.24f, 0.38f, 0.46f, 1f), 15f, 32f);
 
             var menu = menuGo.AddComponent<InsightViewFloatingMenu>();
             menu.ConfigureExtended(new InsightViewFloatingMenu.FloatingMenuBindings
@@ -491,11 +399,7 @@ namespace Xarc.InsightView.Editor
                 labelManager = labelManager,
                 explodedController = explodedController,
                 manipulationController = manipulationController,
-                sectionCutController = sectionCutController,
-                highlightHandler = highlightHandler,
-                audioController = audioController,
                 manipulationAdapterBehaviour = manipulationAdapterBehaviour,
-                interactionEventsBehaviour = interactionEventsBehaviour,
                 followAnchor = wristAnchor,
                 menuBodyRoot = bodyGo,
                 menuDragBar = dragBarGo,
@@ -517,92 +421,10 @@ namespace Xarc.InsightView.Editor
                 nextStageButton = nextBtn,
                 stageLabelText = stageTxt,
                 turntableToggleButton = turntableBtn,
-                turntableButtonText = turntableTxt,
-                sectionCutToggleButton = sectionBtn,
-                sectionCutButtonText = sectionTxt,
-                bomToggleButton = bomBtn,
-                bomButtonText = bomTxt,
-                bomDrawerRoot = bomDrawerRoot,
-                bomListContainer = bomListContainer,
-                sopFooterTitleText = sopTitleTxt,
-                sopFooterBodyText = sopBodyTxt
+                turntableButtonText = turntableTxt
             });
 
             backend.MakeCanvasInteractable(menuGo);
-        }
-
-        private static (GameObject drawerRoot, Transform listContainer, TextMeshProUGUI footerTitle, TextMeshProUGUI footerBody) CreateBomDrawer(Transform parent)
-        {
-            var drawerGo = new GameObject("BomDrawerRoot");
-            drawerGo.transform.SetParent(parent, false);
-            var drawerLayout = drawerGo.AddComponent<VerticalLayoutGroup>();
-            drawerLayout.spacing = 4f;
-            drawerLayout.childControlWidth = true;
-            drawerLayout.childControlHeight = true;
-            drawerLayout.childForceExpandWidth = true;
-            drawerLayout.childForceExpandHeight = false;
-
-            var scrollGo = new GameObject("BomScrollView");
-            scrollGo.transform.SetParent(drawerGo.transform, false);
-            var scrollLe = scrollGo.AddComponent<LayoutElement>();
-            scrollLe.preferredHeight = 135f;
-            var scrollBg = scrollGo.AddComponent<Image>();
-            scrollBg.color = new Color(0.05f, 0.07f, 0.1f, 0.9f);
-            var scrollRect = scrollGo.AddComponent<ScrollRect>();
-            scrollRect.horizontal = false;
-
-            var viewportGo = new GameObject("Viewport");
-            viewportGo.transform.SetParent(scrollGo.transform, false);
-            viewportGo.AddComponent<RectMask2D>();
-            var vpRect = viewportGo.GetComponent<RectTransform>();
-            vpRect.anchorMin = Vector2.zero;
-            vpRect.anchorMax = Vector2.one;
-            vpRect.offsetMin = new Vector2(4f, 4f);
-            vpRect.offsetMax = new Vector2(-4f, -4f);
-
-            var contentGo = new GameObject("Content");
-            contentGo.transform.SetParent(viewportGo.transform, false);
-            var contentRect = contentGo.AddComponent<RectTransform>();
-            contentRect.anchorMin = new Vector2(0f, 1f);
-            contentRect.anchorMax = new Vector2(1f, 1f);
-            contentRect.pivot = new Vector2(0.5f, 1f);
-            contentRect.sizeDelta = Vector2.zero;
-
-            var contentLayout = contentGo.AddComponent<VerticalLayoutGroup>();
-            contentLayout.spacing = 3f;
-            contentLayout.childControlWidth = true;
-            contentLayout.childControlHeight = true;
-            contentLayout.childForceExpandWidth = true;
-            contentLayout.childForceExpandHeight = false;
-
-            var fitter = contentGo.AddComponent<ContentSizeFitter>();
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            scrollRect.viewport = vpRect;
-            scrollRect.content = contentRect;
-
-            var footerGo = new GameObject("SopFooterCard");
-            footerGo.transform.SetParent(drawerGo.transform, false);
-            var footerBg = footerGo.AddComponent<Image>();
-            footerBg.color = new Color(0.11f, 0.14f, 0.2f, 0.96f);
-            var footerLayout = footerGo.AddComponent<VerticalLayoutGroup>();
-            footerLayout.padding = new RectOffset(8, 8, 6, 6);
-            footerLayout.spacing = 2f;
-            footerLayout.childControlWidth = true;
-            footerLayout.childControlHeight = true;
-            footerLayout.childForceExpandWidth = true;
-
-            var titleTxt = CreateMenuLabel(footerGo.transform, "SopFooterTitle", "Select a part to inspect SOP notes", 14f, 18f);
-            titleTxt.fontStyle = FontStyles.Bold;
-            titleTxt.alignment = TextAlignmentOptions.MidlineLeft;
-            titleTxt.color = new Color(0.5f, 0.88f, 1f, 1f);
-
-            var bodyTxt = CreateMenuLabel(footerGo.transform, "SopFooterBody", string.Empty, 12f, 28f);
-            bodyTxt.alignment = TextAlignmentOptions.TopLeft;
-            bodyTxt.textWrappingMode = TextWrappingModes.Normal;
-            bodyTxt.color = new Color(0.84f, 0.88f, 0.94f, 1f);
-
-            return (drawerGo, contentGo.transform, titleTxt, bodyTxt);
         }
 
         private static GameObject CreateHorizontalRow(Transform parent, string name, float preferredHeight, float spacing)

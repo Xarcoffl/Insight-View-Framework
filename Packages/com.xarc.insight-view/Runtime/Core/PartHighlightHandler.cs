@@ -126,33 +126,6 @@ namespace Xarc.InsightView
             activePulseTweens[target] = tween;
         }
 
-        /// <summary>
-        /// Triggers a highlight ping on a part selected from the interactive BOM drawer.
-        /// </summary>
-        public void PulsePart(Transform partTransform, float duration = 0.7f)
-        {
-            if (!highlightEnabled || partTransform == null) return;
-
-            var target = partTransform.gameObject;
-            if (activePulseTweens.TryGetValue(target, out var existing))
-                existing?.Kill();
-
-            float strength = 1f;
-            var tween = DOTween.To(() => strength, s =>
-            {
-                strength = s;
-                ApplyTint(target, hoverTintColor, 0.72f * s, emissionIntensity * 2.2f * s);
-            }, 0f, duration)
-            .SetEase(Ease.OutQuad)
-            .OnComplete(() =>
-            {
-                activePulseTweens.Remove(target);
-                RefreshObjectHighlight(target);
-            });
-
-            activePulseTweens[target] = tween;
-        }
-
         private void RefreshObjectHighlight(GameObject target)
         {
             if (target == null) return;

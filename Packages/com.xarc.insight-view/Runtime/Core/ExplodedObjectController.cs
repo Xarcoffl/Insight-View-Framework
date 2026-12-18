@@ -159,12 +159,7 @@ namespace Xarc.InsightView
                     partTransform = part.transform,
                     displayName = part.displayName?.Trim() ?? string.Empty,
                     direction = part.direction,
-                    stage = Mathf.Max(1, part.stage),
-                    description = part.description?.Trim() ?? string.Empty,
-                    cautionLevel = part.cautionLevel,
-                    cautionText = part.cautionText?.Trim() ?? string.Empty,
-                    audioClip = part.audioClip,
-                    useTtsFallback = part.useTtsFallback
+                    stage = Mathf.Max(1, part.stage)
                 });
             }
 

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,8 +7,7 @@ namespace Xarc.InsightView
 {
     /// <summary>
     /// Ergonomic dual-mode floating/wrist menu with full controller/hand UI action parity
-    /// (VR/MR, Labels, Explode, Implode, Progress Slider, Stage Stepper, Turntable, Section Cut,
-    /// Reset, Pin/Wrist toggle, and expandable interactive BOM Parts Drawer).
+    /// (Pin/Wrist toggle, VR/MR, Labels, Explode, Implode, Reset, Progress Slider, Stage Stepper, and Turntable).
     /// </summary>
     public class InsightViewFloatingMenu : MonoBehaviour
     {
@@ -20,11 +18,7 @@ namespace Xarc.InsightView
             public PartLabelManager labelManager;
             public ExplodedObjectController explodedController;
             public AssemblyManipulationController manipulationController;
-            public SectionCutController sectionCutController;
-            public PartHighlightHandler highlightHandler;
-            public SOPAudioFeedbackController audioController;
             public MonoBehaviour manipulationAdapterBehaviour;
-            public MonoBehaviour interactionEventsBehaviour;
 
             public Transform followAnchor;
             public GameObject menuBodyRoot;
@@ -51,24 +45,6 @@ namespace Xarc.InsightView
 
             public Button turntableToggleButton;
             public TextMeshProUGUI turntableButtonText;
-            public Button sectionCutToggleButton;
-            public TextMeshProUGUI sectionCutButtonText;
-            public Button bomToggleButton;
-            public TextMeshProUGUI bomButtonText;
-
-            public GameObject bomDrawerRoot;
-            public Transform bomListContainer;
-            public TextMeshProUGUI sopFooterTitleText;
-            public TextMeshProUGUI sopFooterBodyText;
-        }
-
-        private class BomRowEntry
-        {
-            public Transform Part;
-            public ExplodedPartConfig Config;
-            public Image Background;
-            public TextMeshProUGUI Label;
-            public Button Button;
         }
 
         [Header("References")]
@@ -76,11 +52,7 @@ namespace Xarc.InsightView
         [SerializeField] private PartLabelManager labelManager;
         [SerializeField] private ExplodedObjectController explodedController;
         [SerializeField] private AssemblyManipulationController manipulationController;
-        [SerializeField] private SectionCutController sectionCutController;
-        [SerializeField] private PartHighlightHandler highlightHandler;
-        [SerializeField] private SOPAudioFeedbackController audioController;
         [SerializeField] private MonoBehaviour manipulationAdapterBehaviour;
-        [SerializeField] private MonoBehaviour interactionEventsBehaviour;
 
         [Header("Placement & Pinning")]
         [SerializeField] private Transform followAnchor;
@@ -102,38 +74,19 @@ namespace Xarc.InsightView
         [SerializeField] private Button implodeButton;
         [SerializeField] private Button resetButton;
 
-        [Header("Explode & SOP Controls")]
+        [Header("Explode & Stage Controls")]
         [SerializeField] private Slider explodeSlider;
         [SerializeField] private TextMeshProUGUI explodePercentText;
         [SerializeField] private GameObject stageStepperRow;
         [SerializeField] private Button prevStageButton;
         [SerializeField] private Button nextStageButton;
         [SerializeField] private TextMeshProUGUI stageLabelText;
-
-        [Header("Inspection Tools & BOM Drawer")]
         [SerializeField] private Button turntableToggleButton;
         [SerializeField] private TextMeshProUGUI turntableButtonText;
-        [SerializeField] private Button sectionCutToggleButton;
-        [SerializeField] private TextMeshProUGUI sectionCutButtonText;
-        [SerializeField] private Button bomToggleButton;
-        [SerializeField] private TextMeshProUGUI bomButtonText;
-        [SerializeField] private GameObject bomDrawerRoot;
-        [SerializeField] private Transform bomListContainer;
-        [SerializeField] private TextMeshProUGUI sopFooterTitleText;
-        [SerializeField] private TextMeshProUGUI sopFooterBodyText;
 
-        private readonly List<BomRowEntry> bomRows = new();
         private IAssemblyManipulationAdapter manipulationAdapter;
-        private IPartInteractionEvents interactionEvents;
-        private Transform selectedBomPart;
-        private bool isBomOpen;
-
-        private static readonly Color BomRowIdleColor = new(0.16f, 0.2f, 0.27f, 1f);
-        private static readonly Color BomRowSelectedColor = new(0.16f, 0.44f, 0.78f, 1f);
 
         public bool IsPinned => isPinned;
-        public bool IsBomOpen => isBomOpen;
-        public Transform SelectedBomPart => selectedBomPart;
         public GameObject MenuDragBar => menuDragBar;
 
         public event Action<bool> OnPinnedChanged;
@@ -178,11 +131,7 @@ namespace Xarc.InsightView
             labelManager = b.labelManager;
             explodedController = b.explodedController;
             manipulationController = b.manipulationController;
-            sectionCutController = b.sectionCutController;
-            highlightHandler = b.highlightHandler;
-            audioController = b.audioController;
             manipulationAdapterBehaviour = b.manipulationAdapterBehaviour;
-            interactionEventsBehaviour = b.interactionEventsBehaviour;
 
             followAnchor = b.followAnchor;
             menuBodyRoot = b.menuBodyRoot;
@@ -209,15 +158,6 @@ namespace Xarc.InsightView
 
             turntableToggleButton = b.turntableToggleButton;
             turntableButtonText = b.turntableButtonText;
-            sectionCutToggleButton = b.sectionCutToggleButton;
-            sectionCutButtonText = b.sectionCutButtonText;
-            bomToggleButton = b.bomToggleButton;
-            bomButtonText = b.bomButtonText;
-
-            bomDrawerRoot = b.bomDrawerRoot;
-            bomListContainer = b.bomListContainer;
-            sopFooterTitleText = b.sopFooterTitleText;
-            sopFooterBodyText = b.sopFooterBodyText;
         }
 
         private void Awake()
@@ -229,8 +169,6 @@ namespace Xarc.InsightView
         {
             manipulationAdapter = (manipulationAdapterBehaviour as IAssemblyManipulationAdapter)
                                   ?? (explodedController != null ? explodedController.GetComponent<IAssemblyManipulationAdapter>() : null);
-            interactionEvents = (interactionEventsBehaviour as IPartInteractionEvents)
-                                ?? (explodedController != null ? explodedController.GetComponent<IPartInteractionEvents>() : null);
         }
 
         private void OnEnable()
@@ -247,20 +185,15 @@ namespace Xarc.InsightView
             if (nextStageButton != null) nextStageButton.onClick.AddListener(HandleNextStageClicked);
             if (resetButton != null) resetButton.onClick.AddListener(HandleResetClicked);
             if (turntableToggleButton != null) turntableToggleButton.onClick.AddListener(HandleTurntableToggleClicked);
-            if (sectionCutToggleButton != null) sectionCutToggleButton.onClick.AddListener(HandleSectionCutToggleClicked);
-            if (bomToggleButton != null) bomToggleButton.onClick.AddListener(HandleBomToggleClicked);
 
             if (modeController != null) modeController.OnModeChanged += HandleModeChanged;
             if (labelManager != null) labelManager.OnLabelsVisibilityChanged += HandleLabelsVisibilityChanged;
             if (manipulationController != null) manipulationController.OnTurntableLockChanged += HandleTurntableLockChanged;
-            if (sectionCutController != null) sectionCutController.OnSectionCutChanged += HandleSectionCutChanged;
-            if (interactionEvents != null) interactionEvents.OnPartInteraction += HandlePartInteraction;
 
             if (explodedController != null)
             {
                 explodedController.OnExplodeProgressChanged += HandleExplodeProgressChanged;
                 explodedController.OnExplodedStateChanged += HandleExplodedStateChanged;
-                explodedController.OnPartSnapped += HandlePartSnapped;
             }
         }
 
@@ -269,11 +202,7 @@ namespace Xarc.InsightView
             if (followAnchor == null)
                 isPinned = true;
 
-            BuildBomRows();
             ApplyPinState(placeInFrontIfDetached: false);
-            if (bomDrawerRoot != null)
-                bomDrawerRoot.SetActive(isBomOpen);
-
             RefreshUI();
         }
 
@@ -289,20 +218,15 @@ namespace Xarc.InsightView
             if (nextStageButton != null) nextStageButton.onClick.RemoveListener(HandleNextStageClicked);
             if (resetButton != null) resetButton.onClick.RemoveListener(HandleResetClicked);
             if (turntableToggleButton != null) turntableToggleButton.onClick.RemoveListener(HandleTurntableToggleClicked);
-            if (sectionCutToggleButton != null) sectionCutToggleButton.onClick.RemoveListener(HandleSectionCutToggleClicked);
-            if (bomToggleButton != null) bomToggleButton.onClick.RemoveListener(HandleBomToggleClicked);
 
             if (modeController != null) modeController.OnModeChanged -= HandleModeChanged;
             if (labelManager != null) labelManager.OnLabelsVisibilityChanged -= HandleLabelsVisibilityChanged;
             if (manipulationController != null) manipulationController.OnTurntableLockChanged -= HandleTurntableLockChanged;
-            if (sectionCutController != null) sectionCutController.OnSectionCutChanged -= HandleSectionCutChanged;
-            if (interactionEvents != null) interactionEvents.OnPartInteraction -= HandlePartInteraction;
 
             if (explodedController != null)
             {
                 explodedController.OnExplodeProgressChanged -= HandleExplodeProgressChanged;
                 explodedController.OnExplodedStateChanged -= HandleExplodedStateChanged;
-                explodedController.OnPartSnapped -= HandlePartSnapped;
             }
         }
 
@@ -330,7 +254,6 @@ namespace Xarc.InsightView
             }
             else if (menuBodyRoot != null && !menuBodyRoot.activeSelf)
             {
-                // Pinned menus never auto-hide on wrist orientation.
                 menuBodyRoot.SetActive(true);
             }
         }
@@ -346,29 +269,6 @@ namespace Xarc.InsightView
         }
 
         public void TogglePin() => SetPinned(!isPinned);
-
-        public void SetBomOpen(bool open)
-        {
-            isBomOpen = open;
-            if (bomDrawerRoot != null)
-                bomDrawerRoot.SetActive(isBomOpen);
-            RefreshUI();
-        }
-
-        public void ToggleBomDrawer() => SetBomOpen(!isBomOpen);
-
-        public void SelectBomPart(Transform part, bool triggerAudio)
-        {
-            selectedBomPart = part;
-            RefreshBomRowVisuals();
-            UpdateSopFooter(part);
-
-            if (triggerAudio && part != null)
-            {
-                highlightHandler?.PulsePart(part);
-                audioController?.PlayPartFeedback(part);
-            }
-        }
 
         private void ApplyPinState(bool placeInFrontIfDetached)
         {
@@ -394,114 +294,6 @@ namespace Xarc.InsightView
                 menuBodyRoot.SetActive(true);
         }
 
-        private void BuildBomRows()
-        {
-            bomRows.Clear();
-            if (bomListContainer == null || explodedController == null) return;
-
-            for (var i = bomListContainer.childCount - 1; i >= 0; i--)
-                Destroy(bomListContainer.GetChild(i).gameObject);
-
-            var configs = explodedController.PartConfigs;
-            if (configs == null) return;
-
-            for (var i = 0; i < configs.Count; i++)
-            {
-                var cfg = configs[i];
-                if (cfg == null || cfg.partTransform == null) continue;
-
-                var rowGo = new GameObject($"BomRow_{cfg.partTransform.name}");
-                rowGo.transform.SetParent(bomListContainer, false);
-
-                var bg = rowGo.AddComponent<Image>();
-                bg.color = BomRowIdleColor;
-
-                var le = rowGo.AddComponent<LayoutElement>();
-                le.preferredHeight = 28f;
-                le.minHeight = 28f;
-
-                var btn = rowGo.AddComponent<Button>();
-                btn.targetGraphic = bg;
-
-                var textGo = new GameObject("Text");
-                textGo.transform.SetParent(rowGo.transform, false);
-                var label = textGo.AddComponent<TextMeshProUGUI>();
-                label.fontSize = 14f;
-                label.color = Color.white;
-                label.alignment = TextAlignmentOptions.MidlineLeft;
-                label.textWrappingMode = TextWrappingModes.NoWrap;
-                var rect = label.rectTransform;
-                rect.anchorMin = Vector2.zero;
-                rect.anchorMax = Vector2.one;
-                rect.offsetMin = new Vector2(8f, 2f);
-                rect.offsetMax = new Vector2(-8f, -2f);
-
-                var capturedPart = cfg.partTransform;
-                btn.onClick.AddListener(() => SelectBomPart(capturedPart, triggerAudio: true));
-
-                bomRows.Add(new BomRowEntry
-                {
-                    Part = capturedPart,
-                    Config = cfg,
-                    Background = bg,
-                    Label = label,
-                    Button = btn
-                });
-            }
-
-            RefreshBomRowVisuals();
-            UpdateSopFooter(selectedBomPart);
-        }
-
-        private void RefreshBomRowVisuals()
-        {
-            for (var i = 0; i < bomRows.Count; i++)
-            {
-                var row = bomRows[i];
-                if (row.Background == null || row.Label == null || row.Config == null || row.Part == null)
-                    continue;
-
-                var title = string.IsNullOrWhiteSpace(row.Config.displayName) ? row.Part.name : row.Config.displayName.Trim();
-                var stagePrefix = $"[S{Mathf.Max(1, row.Config.stage)}] ";
-                var cautionTag = row.Config.cautionLevel != PartCautionLevel.None || !string.IsNullOrWhiteSpace(row.Config.cautionText)
-                    ? " [!]"
-                    : string.Empty;
-                var snappedTag = explodedController != null && explodedController.IsExploded && !explodedController.IsPartCurrentlyExploded(row.Part) && row.Config.direction != PartExplosionDirection.Stay
-                    ? " [OK]"
-                    : string.Empty;
-
-                row.Label.text = $"{stagePrefix}{title}{cautionTag}{snappedTag}";
-                row.Background.color = row.Part == selectedBomPart ? BomRowSelectedColor : BomRowIdleColor;
-            }
-        }
-
-        private void UpdateSopFooter(Transform part)
-        {
-            if (sopFooterTitleText == null && sopFooterBodyText == null) return;
-
-            if (part == null || explodedController == null || !explodedController.TryGetPartConfig(part, out var cfg) || cfg == null)
-            {
-                if (sopFooterTitleText != null) sopFooterTitleText.text = "Select a part to inspect SOP notes";
-                if (sopFooterBodyText != null) sopFooterBodyText.text = string.Empty;
-                return;
-            }
-
-            var title = string.IsNullOrWhiteSpace(cfg.displayName) ? part.name : cfg.displayName.Trim();
-            if (sopFooterTitleText != null)
-            {
-                sopFooterTitleText.text = string.IsNullOrWhiteSpace(cfg.cautionText)
-                    ? title
-                    : $"{title}  [{cfg.cautionText.Trim()}]";
-            }
-
-            if (sopFooterBodyText != null)
-            {
-                sopFooterBodyText.text = string.IsNullOrWhiteSpace(cfg.description)
-                    ? $"Stage {Mathf.Max(1, cfg.stage)} • Direction: {cfg.direction}"
-                    : cfg.description.Trim();
-            }
-        }
-
         private void HandlePinToggleClicked() => TogglePin();
         private void HandleModeToggleClicked() => modeController?.ToggleMode();
         private void HandleLabelsToggleClicked() => labelManager?.ToggleLabels();
@@ -511,42 +303,13 @@ namespace Xarc.InsightView
         private void HandlePrevStageClicked() => explodedController?.StepBack();
         private void HandleNextStageClicked() => explodedController?.StepForward();
         private void HandleTurntableToggleClicked() => manipulationController?.ToggleTurntableLock();
-        private void HandleSectionCutToggleClicked() => sectionCutController?.ToggleSectionCut();
-        private void HandleBomToggleClicked() => ToggleBomDrawer();
-
-        private void HandleResetClicked()
-        {
-            explodedController?.RestoreBaselineTransforms();
-            sectionCutController?.ResetPlanePose();
-        }
-
-        private void HandlePartInteraction(GameObject target, PartInteractionEventType eventType)
-        {
-            if (target == null) return;
-            if (eventType == PartInteractionEventType.HoverEnter || eventType == PartInteractionEventType.GrabStart)
-            {
-                if (explodedController != null && explodedController.TryGetPartConfig(target.transform, out _))
-                    SelectBomPart(target.transform, triggerAudio: false);
-            }
-        }
+        private void HandleResetClicked() => explodedController?.RestoreBaselineTransforms();
 
         private void HandleModeChanged(ActiveXRMode _) => RefreshUI();
         private void HandleLabelsVisibilityChanged(bool _) => RefreshUI();
         private void HandleTurntableLockChanged(bool _) => RefreshUI();
-        private void HandleSectionCutChanged(bool _) => RefreshUI();
-        private void HandlePartSnapped(Transform _) => RefreshBomRowVisuals();
-
-        private void HandleExplodeProgressChanged(float _progress, int _stageIndex, int _stageCount)
-        {
-            RefreshUI();
-            RefreshBomRowVisuals();
-        }
-
-        private void HandleExplodedStateChanged(bool _)
-        {
-            RefreshUI();
-            RefreshBomRowVisuals();
-        }
+        private void HandleExplodeProgressChanged(float _progress, int _stageIndex, int _stageCount) => RefreshUI();
+        private void HandleExplodedStateChanged(bool _) => RefreshUI();
 
         public void RefreshUI()
         {
@@ -578,21 +341,6 @@ namespace Xarc.InsightView
                 turntableToggleButton.gameObject.SetActive(manipulationController != null);
                 if (manipulationController != null && turntableButtonText != null)
                     turntableButtonText.text = manipulationController.TurntableLocked ? "Turntable: ON" : "Turntable: Free";
-            }
-
-            if (sectionCutToggleButton != null)
-            {
-                sectionCutToggleButton.gameObject.SetActive(sectionCutController != null);
-                if (sectionCutController != null && sectionCutButtonText != null)
-                    sectionCutButtonText.text = sectionCutController.IsSectionActive ? "Section: ON" : "Section: OFF";
-            }
-
-            if (bomToggleButton != null)
-            {
-                var hasBom = bomDrawerRoot != null && bomRows.Count > 0;
-                bomToggleButton.gameObject.SetActive(hasBom);
-                if (hasBom && bomButtonText != null)
-                    bomButtonText.text = isBomOpen ? "Hide Parts" : $"Parts ({bomRows.Count})";
             }
 
             var progress = explodedController != null ? explodedController.ExplodeProgress : 0f;

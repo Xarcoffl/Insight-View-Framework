@@ -50,15 +50,11 @@ namespace Xarc.InsightView.Editor
         private FloatField snapDistanceField;
         private Toggle outwardLabelsToggle;
         private Toggle adaptiveLabelsToggle;
-        private Toggle audioFeedbackToggle;
-        private Toggle ttsFallbackToggle;
         private Toggle palmUpMenuToggle;
-        private Toggle bomDrawerToggle;
         private Toggle turntableDefaultToggle;
         private Toggle pinchZoomToggle;
         private FloatField minZoomField;
         private FloatField maxZoomField;
-        private Toggle sectionCutToggle;
 
         // Page 3 tools & preview
         private InsightViewModelPreview modelPreview;
@@ -67,11 +63,6 @@ namespace Xarc.InsightView.Editor
         private ScannedPartEntry focusedPartEntry;
         private Label selectionCountLabel;
         private Label selectedPartSopTitle;
-        private TextField sopDescField;
-        private EnumField sopCautionLevelField;
-        private TextField sopCautionTextField;
-        private ObjectField sopAudioField;
-        private Toggle sopTtsToggle;
         private Toggle sopGroupedToggle;
         private FloatField smallPartThresholdField;
 
@@ -300,37 +291,8 @@ namespace Xarc.InsightView.Editor
 
             selectionCountLabel = root.Q<Label>("selection-count-label");
             selectedPartSopTitle = root.Q<Label>("selected-part-sop-title");
-            sopDescField = root.Q<TextField>("sop-desc-field");
-            sopCautionLevelField = root.Q<EnumField>("sop-caution-level-field");
-            sopCautionTextField = root.Q<TextField>("sop-caution-text-field");
-            sopAudioField = root.Q<ObjectField>("sop-audio-field");
-            sopTtsToggle = root.Q<Toggle>("sop-tts-toggle");
             sopGroupedToggle = root.Q<Toggle>("sop-grouped-toggle");
 
-            sopCautionLevelField.Init(PartCautionLevel.None);
-            sopAudioField.objectType = typeof(AudioClip);
-            sopAudioField.allowSceneObjects = false;
-
-            sopDescField.RegisterValueChangedCallback(evt =>
-            {
-                if (focusedPartEntry != null) focusedPartEntry.description = evt.newValue;
-            });
-            sopCautionLevelField.RegisterValueChangedCallback(evt =>
-            {
-                if (focusedPartEntry != null) focusedPartEntry.cautionLevel = (PartCautionLevel)evt.newValue;
-            });
-            sopCautionTextField.RegisterValueChangedCallback(evt =>
-            {
-                if (focusedPartEntry != null) focusedPartEntry.cautionText = evt.newValue;
-            });
-            sopAudioField.RegisterValueChangedCallback(evt =>
-            {
-                if (focusedPartEntry != null) focusedPartEntry.audioClip = evt.newValue as AudioClip;
-            });
-            sopTtsToggle.RegisterValueChangedCallback(evt =>
-            {
-                if (focusedPartEntry != null) focusedPartEntry.useTtsFallback = evt.newValue;
-            });
             sopGroupedToggle.RegisterValueChangedCallback(evt =>
             {
                 if (focusedPartEntry != null && !focusedPartEntry.isRoot)
@@ -537,21 +499,9 @@ namespace Xarc.InsightView.Editor
                 snapDistanceField.SetEnabled(evt.newValue);
             });
 
-            audioFeedbackToggle = root.Q<Toggle>("audio-feedback-toggle");
-            audioFeedbackToggle.value = data.enableAudioFeedback;
-            audioFeedbackToggle.RegisterValueChangedCallback(evt => data.enableAudioFeedback = evt.newValue);
-
-            ttsFallbackToggle = root.Q<Toggle>("tts-fallback-toggle");
-            ttsFallbackToggle.value = data.enableTtsFallback;
-            ttsFallbackToggle.RegisterValueChangedCallback(evt => data.enableTtsFallback = evt.newValue);
-
             palmUpMenuToggle = root.Q<Toggle>("palm-up-menu-toggle");
             palmUpMenuToggle.value = data.enablePalmUpMenuAutoHide;
             palmUpMenuToggle.RegisterValueChangedCallback(evt => data.enablePalmUpMenuAutoHide = evt.newValue);
-
-            bomDrawerToggle = root.Q<Toggle>("bom-drawer-toggle");
-            bomDrawerToggle.value = data.enableBomDrawer;
-            bomDrawerToggle.RegisterValueChangedCallback(evt => data.enableBomDrawer = evt.newValue);
 
             turntableDefaultToggle = root.Q<Toggle>("turntable-default-toggle");
             turntableDefaultToggle.value = data.enableTurntableByDefault;
@@ -588,10 +538,6 @@ namespace Xarc.InsightView.Editor
                 minZoomField.SetEnabled(evt.newValue);
                 maxZoomField.SetEnabled(evt.newValue);
             });
-
-            sectionCutToggle = root.Q<Toggle>("section-cut-toggle");
-            sectionCutToggle.value = data.enableSectionCutTool;
-            sectionCutToggle.RegisterValueChangedCallback(evt => data.enableSectionCutTool = evt.newValue);
 
             root.Q<Button>("load-preset-btn").clicked += HandleLoadPreset;
             root.Q<Button>("save-preset-btn").clicked += HandleSavePreset;
@@ -848,10 +794,7 @@ namespace Xarc.InsightView.Editor
                 snapDistanceField.SetValueWithoutNotify(data.snapDistanceThreshold);
                 snapDistanceField.SetEnabled(data.enableSnapBack);
             }
-            if (audioFeedbackToggle != null) audioFeedbackToggle.SetValueWithoutNotify(data.enableAudioFeedback);
-            if (ttsFallbackToggle != null) ttsFallbackToggle.SetValueWithoutNotify(data.enableTtsFallback);
             if (palmUpMenuToggle != null) palmUpMenuToggle.SetValueWithoutNotify(data.enablePalmUpMenuAutoHide);
-            if (bomDrawerToggle != null) bomDrawerToggle.SetValueWithoutNotify(data.enableBomDrawer);
             if (turntableDefaultToggle != null) turntableDefaultToggle.SetValueWithoutNotify(data.enableTurntableByDefault);
             if (pinchZoomToggle != null) pinchZoomToggle.SetValueWithoutNotify(data.enableTwoHandPinchZoom);
             if (minZoomField != null)
@@ -864,7 +807,6 @@ namespace Xarc.InsightView.Editor
                 maxZoomField.SetValueWithoutNotify(data.maxZoomScale);
                 maxZoomField.SetEnabled(data.enableTwoHandPinchZoom);
             }
-            if (sectionCutToggle != null) sectionCutToggle.SetValueWithoutNotify(data.enableSectionCutTool);
             if (smallPartThresholdField != null) smallPartThresholdField.SetValueWithoutNotify(data.smallPartThresholdRatio);
 
             UpdateModeHintAndStudioVisibility();
@@ -1028,27 +970,16 @@ namespace Xarc.InsightView.Editor
 
         private void SyncSopDetailInspector()
         {
-            if (selectedPartSopTitle == null || sopDescField == null) return;
+            if (selectedPartSopTitle == null || sopGroupedToggle == null) return;
 
             var hasTarget = focusedPartEntry != null && !focusedPartEntry.isRoot;
             selectedPartSopTitle.text = focusedPartEntry == null
-                ? "Click a part row to inspect & edit SOP notes"
-                : (focusedPartEntry.isRoot ? $"[Root] {focusedPartEntry.editedName} (no per-part SOP)" : $"SOP Notes: {focusedPartEntry.editedName}");
+                ? "Click a part row to highlight it in 3D"
+                : (focusedPartEntry.isRoot ? $"Selected Root: {focusedPartEntry.editedName}" : $"Selected: {focusedPartEntry.editedName} ({focusedPartEntry.direction})");
 
-            sopDescField.SetEnabled(hasTarget);
-            sopCautionLevelField.SetEnabled(hasTarget);
-            sopCautionTextField.SetEnabled(hasTarget);
-            sopAudioField.SetEnabled(hasTarget);
-            sopTtsToggle.SetEnabled(hasTarget);
             sopGroupedToggle.SetEnabled(hasTarget);
 
             if (focusedPartEntry == null) return;
-
-            sopDescField.SetValueWithoutNotify(focusedPartEntry.description ?? string.Empty);
-            sopCautionLevelField.SetValueWithoutNotify(focusedPartEntry.cautionLevel);
-            sopCautionTextField.SetValueWithoutNotify(focusedPartEntry.cautionText ?? string.Empty);
-            sopAudioField.SetValueWithoutNotify(focusedPartEntry.audioClip);
-            sopTtsToggle.SetValueWithoutNotify(focusedPartEntry.useTtsFallback);
             sopGroupedToggle.SetValueWithoutNotify(focusedPartEntry.isGroupedDetail);
         }
 
